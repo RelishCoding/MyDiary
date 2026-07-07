@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Book/diary icon -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M30,28 L30,80 C30,82.2 31.8,84 34,84 L74,84 C76.2,84 78,82.2 78,80 L78,28 C78,25.8 76.2,24 74,24 L34,24 C31.8,24 30,25.8 30,28 Z M36,32 L72,32 L72,48 L36,48 Z M36,52 L72,52 L72,56 L36,56 Z M36,60 L72,60 L72,64 L36,64 Z M36,68 L60,68 L60,72 L36,72 Z" />
+</vector>

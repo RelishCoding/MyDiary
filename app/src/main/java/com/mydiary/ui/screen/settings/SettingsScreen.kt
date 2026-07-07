@@ -1,0 +1,331 @@
+package com.mydiary.ui.screen.settings
+
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mydiary.util.ExportFormat
+import com.mydiary.util.ExportUtils
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    viewModel: SettingsViewModel = hiltViewModel(),
+    exportViewModel: ExportViewModel = hiltViewModel()
+) {
+    val context = LocalContext.current
+    val hasPin by viewModel.hasPin.collectAsStateWithLifecycle()
+    val diaryCount by viewModel.diaryCount.collectAsStateWithLifecycle()
+    val exportResult by exportViewModel.exportResult.collectAsStateWithLifecycle()
+
+    var showSetPinDialog by remember { mutableStateOf(false) }
+    var showRemovePinDialog by remember { mutableStateOf(false) }
+
+    // Export launchers
+    val jsonExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            exportViewModel.export(uri, ExportFormat.JSON)
+        }
+    }
+
+    val markdownExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/markdown")
+    ) { uri ->
+        if (uri != null) {
+            exportViewModel.export(uri, ExportFormat.MARKDOWN)
+        }
+    }
+
+    // Show export result as Toast
+    LaunchedEffect(exportResult) {
+        when (exportResult) {
+            is ExportResult.Success -> {
+                Toast.makeText(context, (exportResult as ExportResult.Success).message, Toast.LENGTH_SHORT).show()
+                exportViewModel.clearResult()
+            }
+            is ExportResult.Error -> {
+                Toast.makeText(context, (exportResult as ExportResult.Error).message, Toast.LENGTH_LONG).show()
+                exportViewModel.clearResult()
+            }
+            else -> {}
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("设置") },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
+            )
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+        ) {
+            // About section
+            SectionTitle("关于")
+            SettingsCard(
+                icon = Icons.Default.Info,
+                title = "日记统计",
+                subtitle = "共 $diaryCount 篇日记"
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Privacy section
+            SectionTitle("隐私")
+            SettingsCard(
+                icon = if (hasPin) Icons.Default.Lock else Icons.Default.LockOpen,
+                title = "应用密码锁",
+                subtitle = if (hasPin) "已启用密码保护" else "未启用密码保护",
+                trailing = {
+                    Switch(
+                        checked = hasPin,
+                        onCheckedChange = { enabled ->
+                            if (enabled) showSetPinDialog = true
+                            else showRemovePinDialog = true
+                        }
+                    )
+                }
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Data section
+            SectionTitle("数据")
+            SettingsCard(
+                icon = Icons.Default.Description,
+                title = "导出为 JSON",
+                subtitle = "保留所有结构和标签信息",
+                onClick = {
+                    jsonExportLauncher.launch(ExportUtils.generateFileName(ExportFormat.JSON))
+                }
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            SettingsCard(
+                icon = Icons.Default.Description,
+                title = "导出为 Markdown",
+                subtitle = "适合阅读和分享",
+                onClick = {
+                    markdownExportLauncher.launch(ExportUtils.generateFileName(ExportFormat.MARKDOWN))
+                }
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // About app
+            SectionTitle("MyDiary")
+            SettingsCard(
+                icon = Icons.Default.Code,
+                title = "版本",
+                subtitle = "1.0.0"
+            )
+            SettingsCard(
+                icon = Icons.Default.Info,
+                title = "说明",
+                subtitle = "所有数据仅存储在本地，不会上传到任何服务器"
+            )
+        }
+    }
+
+    // Set PIN dialog
+    if (showSetPinDialog) {
+        PinInputDialog(
+            title = "设置应用密码",
+            onConfirm = { pin ->
+                if (pin.length == 4) {
+                    viewModel.setPin(pin)
+                    showSetPinDialog = false
+                    Toast.makeText(context, "密码已设置", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDismiss = { showSetPinDialog = false }
+        )
+    }
+
+    // Remove PIN dialog
+    if (showRemovePinDialog) {
+        PinInputDialog(
+            title = "验证密码后关闭",
+            isVerify = true,
+            onConfirm = { pin ->
+                viewModel.verifyPin(
+                    pin = pin,
+                    onSuccess = {
+                        viewModel.removePin()
+                        showRemovePinDialog = false
+                        Toast.makeText(context, "密码已关闭", Toast.LENGTH_SHORT).show()
+                    },
+                    onFailure = {
+                        Toast.makeText(context, "密码错误", Toast.LENGTH_SHORT).show()
+                    }
+                )
+            },
+            onDismiss = { showRemovePinDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(vertical = 8.dp)
+    )
+}
+
+@Composable
+private fun SettingsCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: (() -> Unit)? = null,
+    trailing: @Composable (() -> Unit)? = null
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        ),
+        onClick = onClick ?: {}
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = title, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.outline
+                )
+            }
+            if (trailing != null) {
+                Spacer(modifier = Modifier.width(8.dp))
+                trailing()
+            }
+        }
+    }
+}
+
+@Composable
+private fun PinInputDialog(
+    title: String,
+    isVerify: Boolean = false,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var pin by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                Text(
+                    text = if (isVerify) "请输入当前密码" else "请输入 4 位数字密码",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = {
+                        if (it.length <= 4 && it.all { c -> c.isDigit() }) {
+                            pin = it
+                            error = ""
+                        }
+                    },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = KeyboardType.NumberPassword
+                    ),
+                    isError = error.isNotEmpty(),
+                    supportingText = if (error.isNotEmpty()) ({ Text(error) }) else null,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (pin.length == 4) {
+                        onConfirm(pin)
+                        pin = ""
+                    } else {
+                        error = "请输入 4 位数字"
+                    }
+                }
+            ) { Text("确定") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    )
+}
