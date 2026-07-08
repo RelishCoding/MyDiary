@@ -19,5 +19,14 @@ sealed class Screen(val route: String) {
     }
     data object Search : Screen("search")
     data object Tags : Screen("tags")
+    data object TaggedDiaries : Screen("tagged_diaries") {
+        const val ARG_TAG_ID = "tagId"
+        const val ARG_TAG_NAME = "tagName"
+        const val ROUTE = "tagged_diaries?${ARG_TAG_ID}={${ARG_TAG_ID}}&${ARG_TAG_NAME}={${ARG_TAG_NAME}}"
+        fun createRoute(tagId: Long, tagName: String): String {
+            val encodedName = java.net.URLEncoder.encode(tagName, "UTF-8")
+            return "tagged_diaries?$ARG_TAG_ID=$tagId&$ARG_TAG_NAME=$encodedName"
+        }
+    }
     data object Settings : Screen("settings")
 }

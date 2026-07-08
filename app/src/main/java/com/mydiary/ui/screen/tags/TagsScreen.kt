@@ -59,7 +59,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TagsScreen(
-    onTagClick: (Long) -> Unit,
+    onTagClick: (Long, String) -> Unit,
     viewModel: TagsViewModel = hiltViewModel()
 ) {
     val tags by viewModel.tags.collectAsStateWithLifecycle()
@@ -113,7 +113,7 @@ fun TagsScreen(
                         tag = tag,
                         color = color,
                         diaryCount = count,
-                        onClick = { onTagClick(tag.id) },
+                        onClick = { onTagClick(tag.id, tag.name) },
                         onEdit = { editingTag = tag },
                         onDelete = { viewModel.deleteTag(tag) }
                     )

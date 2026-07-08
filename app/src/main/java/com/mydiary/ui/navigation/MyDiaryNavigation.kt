@@ -15,6 +15,7 @@ import com.mydiary.ui.screen.editor.DiaryEditorScreen
 import com.mydiary.ui.screen.home.HomeScreen
 import com.mydiary.ui.screen.search.SearchScreen
 import com.mydiary.ui.screen.settings.SettingsScreen
+import com.mydiary.ui.screen.tags.TaggedDiariesScreen
 import com.mydiary.ui.screen.tags.TagsScreen
 import com.mydiary.ui.screen.viewer.DiaryViewerScreen
 
@@ -99,9 +100,29 @@ fun MyDiaryNavigation(navController: NavHostController) {
 
             composable(Screen.Tags.route) {
                 TagsScreen(
-                    onTagClick = { tagId ->
-                        // For simplicity, could navigate to a filtered list
-                        // For now, stay on the tags screen
+                    onTagClick = { tagId, tagName ->
+                        navController.navigate(Screen.TaggedDiaries.createRoute(tagId, tagName))
+                    }
+                )
+            }
+
+            composable(
+                route = Screen.TaggedDiaries.ROUTE,
+                arguments = listOf(
+                    navArgument(Screen.TaggedDiaries.ARG_TAG_ID) {
+                        type = NavType.LongType
+                        defaultValue = -1L
+                    },
+                    navArgument(Screen.TaggedDiaries.ARG_TAG_NAME) {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    }
+                )
+            ) {
+                TaggedDiariesScreen(
+                    onBack = { navController.popBackStack() },
+                    onDiaryClick = { diaryId ->
+                        navController.navigate(Screen.Viewer.createRoute(diaryId = diaryId))
                     }
                 )
             }
