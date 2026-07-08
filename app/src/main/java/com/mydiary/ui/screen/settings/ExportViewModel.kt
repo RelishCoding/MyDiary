@@ -36,14 +36,28 @@ class ExportViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val diaries = repository.getAllDiariesOnce()
-                val content = withContext(Dispatchers.IO) {
-                    when (format) {
-                        ExportFormat.JSON -> ExportUtils.exportToJson(diaries)
-                        ExportFormat.MARKDOWN -> ExportUtils.exportToMarkdown(diaries)
-                    }
-                }
                 withContext(Dispatchers.IO) {
-                    ExportUtils.writeToUri(context, uri, content)
+                    when (format) {
+                        ExportFormat.TXT -> {
+                            val content = ExportUtils.exportToTxt(diaries)
+                            ExportUtils.writeToUri(context, uri, content)
+                        }
+                        ExportFormat.WORD -> {
+                            val content = ExportUtils.exportToWord(diaries)
+                            ExportUtils.writeToUri(context, uri, content)
+                        }
+                        ExportFormat.PDF -> {
+                            ExportUtils.exportToPdf(diaries, context, uri)
+                        }
+                        ExportFormat.JSON -> {
+                            val content = ExportUtils.exportToJson(diaries)
+                            ExportUtils.writeToUri(context, uri, content)
+                        }
+                        ExportFormat.MARKDOWN -> {
+                            val content = ExportUtils.exportToMarkdown(diaries)
+                            ExportUtils.writeToUri(context, uri, content)
+                        }
+                    }
                 }
                 _exportResult.value = ExportResult.Success("成功导出 ${diaries.size} 篇日记")
             } catch (e: Exception) {

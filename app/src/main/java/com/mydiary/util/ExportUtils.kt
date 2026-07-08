@@ -1,12 +1,231 @@
 package com.mydiary.util
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.pdf.PdfDocument
 import android.net.Uri
+import android.text.TextPaint
 import com.mydiary.data.db.DiaryWithTags
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.OutputStreamWriter
 
 object ExportUtils {
+
+    // ── 纯文本 TXT ──────────────────────────────────────────
+
+    fun exportToTxt(diaries: List<DiaryWithTags>): String {
+        val sb = StringBuilder()
+        sb.append("我的日记\n\n")
+
+        val grouped = diaries.groupBy { it.diary.date }
+        grouped.forEach { (date, entries) ->
+            sb.append("【${DateUtils.formatDisplay(date)}  ${DateUtils.getWeekDay(date)}】\n\n")
+            entries.forEach { entry ->
+                val d = entry.diary
+                if (d.title.isNotBlank()) {
+                    sb.append("${d.title}\n\n")
+                }
+                if (d.mood.isNotEmpty() || d.weather.isNotEmpty()) {
+                    if (d.mood.isNotEmpty()) sb.append("心情: ${d.mood}  ")
+                    if (d.weather.isNotEmpty()) sb.append("天气: ${d.weather}")
+                    sb.append("\n\n")
+                }
+                if (entry.tags.isNotEmpty()) {
+                    sb.append("标签: ${entry.tags.joinToString("、") { it.name }}\n\n")
+                }
+                sb.append("${d.content}\n\n")
+                sb.append("———————————————\n\n")
+            }
+        }
+
+        return sb.toString()
+    }
+
+    // ── Word（HTML 包装的 .doc） ───────────────────────────────
+
+    fun exportToWord(diaries: List<DiaryWithTags>): String {
+        val sb = StringBuilder()
+        sb.append("<html xmlns:o=\"urn:schemas-microsoft-com:office:office\" ")
+        sb.append("xmlns:w=\"urn:schemas-microsoft-com:office:word\" ")
+        sb.append("xmlns=\"http://www.w3.org/TR/REC-html40\">")
+        sb.append("<head><meta charset=\"UTF-8\"><style>")
+        sb.append("body { font-family: '宋体', SimSun, serif; font-size: 12pt; line-height: 1.6; }")
+        sb.append("h1 { text-align: center; font-size: 22pt; }")
+        sb.append("h2 { font-size: 16pt; color: #6B4EFF; border-bottom: 1px solid #ddd; padding-bottom: 4px; }")
+        sb.append("h3 { font-size: 14pt; }")
+        sb.append(".meta { color: #666; font-size: 10pt; margin: 4px 0; }")
+        sb.append(".content { text-indent: 2em; margin: 8px 0; }")
+        sb.append("hr { border: none; border-top: 1px dashed #ccc; margin: 16px 0; }")
+        sb.append("</style></head><body>")
+
+        sb.append("<h1>我的日记</h1>")
+
+        val grouped = diaries.groupBy { it.diary.date }
+        grouped.forEach { (date, entries) ->
+            sb.append("<h2>${DateUtils.formatDisplay(date)} ${DateUtils.getWeekDay(date)}</h2>")
+            entries.forEach { entry ->
+                val d = entry.diary
+                if (d.title.isNotBlank()) {
+                    sb.append("<h3>${escapeHtml(d.title)}</h3>")
+                }
+                val metaParts = mutableListOf<String>()
+                if (d.mood.isNotEmpty()) metaParts.add("心情: ${d.mood}")
+                if (d.weather.isNotEmpty()) metaParts.add("天气: ${d.weather}")
+                if (entry.tags.isNotEmpty()) {
+                    metaParts.add("标签: ${entry.tags.joinToString("、") { it.name }}")
+                }
+                if (metaParts.isNotEmpty()) {
+                    sb.append("<p class=\"meta\">${metaParts.joinToString("  ")}</p>")
+                }
+                // 换行处理：将 \n 替换为 <br>
+                val content = escapeHtml(d.content).replace("\n", "<br>")
+                sb.append("<p class=\"content\">$content</p>")
+                sb.append("<hr>")
+            }
+        }
+
+        sb.append("</body></html>")
+        return sb.toString()
+    }
+
+    private fun escapeHtml(text: String): String {
+        return text
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("\"", "&quot;")
+    }
+
+    // ── PDF（android.graphics.pdf.PdfDocument） ───────────────
+
+    fun exportToPdf(diaries: List<DiaryWithTags>, context: Context, uri: Uri) {
+        val document = PdfDocument()
+
+        // A4 尺寸（以点为单位，1pt = 1/72 inch）
+        val pageWidth = 595
+        val pageHeight = 842
+        val margin = 36f  // 0.5 inch
+        val contentWidth = pageWidth - 2 * margin
+
+        val titlePaint = TextPaint().apply {
+            textSize = 20f
+            isFakeBoldText = true
+            isAntiAlias = true
+        }
+        val datePaint = TextPaint().apply {
+            textSize = 14f
+            isFakeBoldText = true
+            isAntiAlias = true
+        }
+        val headingPaint = TextPaint().apply {
+            textSize = 13f
+            isFakeBoldText = true
+            isAntiAlias = true
+        }
+        val bodyPaint = TextPaint().apply {
+            textSize = 11f
+            isAntiAlias = true
+        }
+        val metaPaint = TextPaint().apply {
+            textSize = 10f
+            isAntiAlias = true
+        }
+
+        var pageNumber = 1
+        var pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create()
+        var page = document.startPage(pageInfo)
+        var canvas = page.canvas
+        var y = margin
+
+        fun newPage() {
+            document.finishPage(page)
+            pageNumber++
+            pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create()
+            page = document.startPage(pageInfo)
+            canvas = page.canvas
+            y = margin
+        }
+
+        // 检查是否需要换页
+        fun ensureSpace(neededHeight: Float) {
+            if (y + neededHeight > pageHeight - margin) {
+                newPage()
+            }
+        }
+
+        // 标题
+        val titleText = "我的日记"
+        canvas.drawText(titleText, (pageWidth - titlePaint.measureText(titleText)) / 2, y + 20, titlePaint)
+        y += 36f
+
+        val grouped = diaries.groupBy { it.diary.date }
+        grouped.forEach { (date, entries) ->
+            // 日期标题
+            ensureSpace(40f)
+            val dateText = "${DateUtils.formatDisplay(date)} ${DateUtils.getWeekDay(date)}"
+            canvas.drawText(dateText, margin, y + 14, datePaint)
+            y += 24f
+
+            entries.forEach { entry ->
+                val d = entry.diary
+                // 日记标题
+                if (d.title.isNotBlank()) {
+                    ensureSpace(24f)
+                    canvas.drawText(d.title, margin, y + 12, headingPaint)
+                    y += 20f
+                }
+                // 心情/天气/标签
+                val metaParts = mutableListOf<String>()
+                if (d.mood.isNotEmpty()) metaParts.add("心情: ${d.mood}")
+                if (d.weather.isNotEmpty()) metaParts.add("天气: ${d.weather}")
+                if (entry.tags.isNotEmpty()) {
+                    metaParts.add("标签: ${entry.tags.joinToString("、") { it.name }}")
+                }
+                if (metaParts.isNotEmpty()) {
+                    ensureSpace(18f)
+                    canvas.drawText(metaParts.joinToString("  "), margin, y + 10, metaPaint)
+                    y += 16f
+                }
+                // 正文（支持换行）
+                if (d.content.isNotBlank()) {
+                    val lines = d.content.split("\n")
+                    lines.forEach { line ->
+                        if (line.isBlank()) {
+                            ensureSpace(16f)
+                            y += 14f
+                        } else {
+                            val staticLayout = android.text.StaticLayout.Builder
+                                .obtain(line, 0, line.length, bodyPaint, contentWidth.toInt())
+                                .build()
+                            val lineHeight = staticLayout.lineCount * 14f
+                            ensureSpace(lineHeight + 4f)
+                            // 逐行绘制 StaticLayout
+                            canvas.save()
+                            canvas.translate(margin, y)
+                            staticLayout.draw(canvas)
+                            canvas.restore()
+                            y += lineHeight + 4f
+                        }
+                    }
+                }
+                // 分隔线
+                ensureSpace(20f)
+                canvas.drawLine(margin, y + 8, pageWidth - margin, y + 8, bodyPaint.apply { strokeWidth = 0.5f })
+                y += 16f
+            }
+        }
+
+        document.finishPage(page)
+
+        context.contentResolver.openOutputStream(uri)?.use { out ->
+            document.writeTo(out)
+            out.flush()
+        }
+        document.close()
+    }
+
+    // ── JSON ─────────────────────────────────────────────────
 
     /**
      * Export diaries to JSON format and write to the given Uri.
@@ -37,6 +256,8 @@ object ExportUtils {
         }
         return jsonArray.toString(2)
     }
+
+    // ── Markdown ─────────────────────────────────────────────
 
     /**
      * Export diaries to Markdown format.
@@ -84,6 +305,9 @@ object ExportUtils {
     fun generateFileName(format: ExportFormat): String {
         val timestamp = System.currentTimeMillis()
         return when (format) {
+            ExportFormat.TXT -> "mydiary_export_$timestamp.txt"
+            ExportFormat.WORD -> "mydiary_export_$timestamp.doc"
+            ExportFormat.PDF -> "mydiary_export_$timestamp.pdf"
             ExportFormat.JSON -> "mydiary_export_$timestamp.json"
             ExportFormat.MARKDOWN -> "mydiary_export_$timestamp.md"
         }
@@ -91,6 +315,9 @@ object ExportUtils {
 }
 
 enum class ExportFormat {
+    TXT,
+    WORD,
+    PDF,
     JSON,
     MARKDOWN
 }

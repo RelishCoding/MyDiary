@@ -68,6 +68,30 @@ fun SettingsScreen(
     var showRemovePinDialog by remember { mutableStateOf(false) }
 
     // Export launchers
+    val txtExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri != null) {
+            exportViewModel.export(uri, ExportFormat.TXT)
+        }
+    }
+
+    val wordExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/msword")
+    ) { uri ->
+        if (uri != null) {
+            exportViewModel.export(uri, ExportFormat.WORD)
+        }
+    }
+
+    val pdfExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        if (uri != null) {
+            exportViewModel.export(uri, ExportFormat.PDF)
+        }
+    }
+
     val jsonExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
@@ -150,6 +174,33 @@ fun SettingsScreen(
             SectionTitle("数据")
             SettingsCard(
                 icon = Icons.Default.Description,
+                title = "导出为 TXT",
+                subtitle = "纯文本格式，通用性强",
+                onClick = {
+                    txtExportLauncher.launch(ExportUtils.generateFileName(ExportFormat.TXT))
+                }
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            SettingsCard(
+                icon = Icons.Default.Description,
+                title = "导出为 Word",
+                subtitle = "可编辑，适合二次排版",
+                onClick = {
+                    wordExportLauncher.launch(ExportUtils.generateFileName(ExportFormat.WORD))
+                }
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            SettingsCard(
+                icon = Icons.Default.Description,
+                title = "导出为 PDF",
+                subtitle = "排版固定，适合分享和打印",
+                onClick = {
+                    pdfExportLauncher.launch(ExportUtils.generateFileName(ExportFormat.PDF))
+                }
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            SettingsCard(
+                icon = Icons.Default.Code,
                 title = "导出为 JSON",
                 subtitle = "保留所有结构和标签信息",
                 onClick = {
@@ -158,9 +209,9 @@ fun SettingsScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
             SettingsCard(
-                icon = Icons.Default.Description,
+                icon = Icons.Default.Code,
                 title = "导出为 Markdown",
-                subtitle = "适合阅读和分享",
+                subtitle = "适合开发者和技术写作",
                 onClick = {
                     markdownExportLauncher.launch(ExportUtils.generateFileName(ExportFormat.MARKDOWN))
                 }
