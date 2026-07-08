@@ -55,6 +55,7 @@ import com.mydiary.util.ExportUtils
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
+    onNavigateToStatistics: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
     exportViewModel: ExportViewModel = hiltViewModel()
 ) {
@@ -120,7 +121,8 @@ fun SettingsScreen(
             SettingsCard(
                 icon = Icons.Default.Info,
                 title = "日记统计",
-                subtitle = "共 $diaryCount 篇日记"
+                subtitle = "共 $diaryCount 篇日记",
+                onClick = onNavigateToStatistics
             )
 
             Spacer(modifier = Modifier.height(16.dp))

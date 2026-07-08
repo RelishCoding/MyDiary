@@ -68,4 +68,12 @@ interface DiaryDao {
     @Transaction
     @Query("SELECT * FROM diaries ORDER BY date DESC, updatedAt DESC")
     suspend fun getAllDiariesWithTagsOnce(): List<DiaryWithTags>
+
+    @Transaction
+    @Query("""
+        SELECT * FROM diaries
+        WHERE date >= :fromDate AND date <= :toDate
+        ORDER BY date DESC, updatedAt DESC
+    """)
+    suspend fun getDiariesByDateRange(fromDate: String, toDate: String): List<DiaryWithTags>
 }

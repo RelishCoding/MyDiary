@@ -88,4 +88,7 @@ class DiaryRepository(
 
     suspend fun getAllDiariesOnce(): List<DiaryWithTags> =
         diaryDao.getAllDiariesWithTagsOnce()
+
+    suspend fun getDiariesByDateRange(fromDate: String, toDate: String): List<DiaryWithTags> =
+        diaryDao.getDiariesByDateRange(fromDate, toDate)
 }
