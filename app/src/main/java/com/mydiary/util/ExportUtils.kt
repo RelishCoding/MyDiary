@@ -12,11 +12,24 @@ import java.io.OutputStreamWriter
 
 object ExportUtils {
 
+    /**
+     * 生成带日期范围的文档标题，如 "我的日记（2026年06月01日 ~ 2026年07月08日）"
+     */
+    private fun getDocTitle(diaries: List<DiaryWithTags>): String {
+        val start = diaries.minByOrNull { it.diary.date }?.diary?.date
+        val end = diaries.maxByOrNull { it.diary.date }?.diary?.date
+        return if (start != null && end != null) {
+            "我的日记（${DateUtils.formatDisplay(start)} ~ ${DateUtils.formatDisplay(end)}）"
+        } else {
+            "我的日记"
+        }
+    }
+
     // ── 纯文本 TXT ──────────────────────────────────────────
 
     fun exportToTxt(diaries: List<DiaryWithTags>): String {
         val sb = StringBuilder()
-        sb.append("我的日记\n\n")
+        sb.append("${getDocTitle(diaries)}\n\n")
 
         val grouped = diaries.groupBy { it.diary.date }
         grouped.forEach { (date, entries) ->
@@ -26,16 +39,17 @@ object ExportUtils {
                 if (d.title.isNotBlank()) {
                     sb.append("${d.title}\n\n")
                 }
-                if (d.mood.isNotEmpty() || d.weather.isNotEmpty()) {
-                    if (d.mood.isNotEmpty()) sb.append("心情: ${d.mood}  ")
-                    if (d.weather.isNotEmpty()) sb.append("天气: ${d.weather}")
-                    sb.append("\n\n")
-                }
+                val metaParts = mutableListOf<String>()
+                if (d.mood.isNotEmpty()) metaParts.add("心情: ${d.mood}")
+                if (d.weather.isNotEmpty()) metaParts.add("天气: ${d.weather}")
                 if (entry.tags.isNotEmpty()) {
-                    sb.append("标签: ${entry.tags.joinToString("、") { it.name }}\n\n")
+                    metaParts.add("标签: ${entry.tags.joinToString("、") { it.name }}")
+                }
+                if (metaParts.isNotEmpty()) {
+                    sb.append("${metaParts.joinToString("  ")}\n\n")
                 }
                 sb.append("${d.content}\n\n")
-                sb.append("———————————————\n\n")
+                sb.append("———————————————\n\n\n\n")
             }
         }
 
@@ -52,23 +66,27 @@ object ExportUtils {
         sb.append("<head><meta charset=\"UTF-8\"><style>")
         sb.append("body { font-family: '宋体', SimSun, serif; font-size: 12pt; line-height: 1.6; }")
         sb.append("h1 { text-align: center; font-size: 22pt; }")
-        sb.append("h2 { font-size: 16pt; color: #6B4EFF; border-bottom: 1px solid #ddd; padding-bottom: 4px; }")
-        sb.append("h3 { font-size: 14pt; }")
+        sb.append("h2 { font-size: 14pt; color: #6B4EFF; }")
+        sb.append("h3 { font-size: 13pt; }")
         sb.append(".meta { color: #666; font-size: 10pt; margin: 4px 0; }")
-        sb.append(".content { text-indent: 2em; margin: 8px 0; }")
-        sb.append("hr { border: none; border-top: 1px dashed #ccc; margin: 16px 0; }")
+        sb.append(".content { margin: 8px 0; }")
+        sb.append("hr { border: none; border-top: 1px dashed #ccc; margin: 12px 0 24px 0; }")
         sb.append("</style></head><body>")
 
-        sb.append("<h1>我的日记</h1>")
+        // 文档标题（含日期范围）
+        sb.append("<h1>${escapeHtml(getDocTitle(diaries))}</h1>")
 
         val grouped = diaries.groupBy { it.diary.date }
         grouped.forEach { (date, entries) ->
-            sb.append("<h2>${DateUtils.formatDisplay(date)} ${DateUtils.getWeekDay(date)}</h2>")
             entries.forEach { entry ->
                 val d = entry.diary
+                // 第一行：日期 + 星期几
+                sb.append("<h2>${DateUtils.formatDisplay(date)} ${DateUtils.getWeekDay(date)}</h2>")
+                // 第二行：标题
                 if (d.title.isNotBlank()) {
                     sb.append("<h3>${escapeHtml(d.title)}</h3>")
                 }
+                // 第三行：心情、天气、标签
                 val metaParts = mutableListOf<String>()
                 if (d.mood.isNotEmpty()) metaParts.add("心情: ${d.mood}")
                 if (d.weather.isNotEmpty()) metaParts.add("天气: ${d.weather}")
@@ -78,10 +96,11 @@ object ExportUtils {
                 if (metaParts.isNotEmpty()) {
                     sb.append("<p class=\"meta\">${metaParts.joinToString("  ")}</p>")
                 }
-                // 换行处理：将 \n 替换为 <br>
+                // 正文
                 val content = escapeHtml(d.content).replace("\n", "<br>")
                 sb.append("<p class=\"content\">$content</p>")
-                sb.append("<hr>")
+                // 横线 + 空行
+                sb.append("<hr><br>")
             }
         }
 
@@ -154,8 +173,8 @@ object ExportUtils {
             }
         }
 
-        // 标题
-        val titleText = "我的日记"
+        // 标题（含日期范围）
+        val titleText = getDocTitle(diaries)
         canvas.drawText(titleText, (pageWidth - titlePaint.measureText(titleText)) / 2, y + 20, titlePaint)
         y += 36f
 
@@ -209,10 +228,10 @@ object ExportUtils {
                         }
                     }
                 }
-                // 分隔线
-                ensureSpace(20f)
+                // 分隔线 + 空行
+                ensureSpace(28f)
                 canvas.drawLine(margin, y + 8, pageWidth - margin, y + 8, bodyPaint.apply { strokeWidth = 0.5f })
-                y += 16f
+                y += 64f
             }
         }
 
@@ -264,28 +283,28 @@ object ExportUtils {
      */
     fun exportToMarkdown(diaries: List<DiaryWithTags>): String {
         val sb = StringBuilder()
-        sb.append("# 我的日记\n\n")
+        sb.append("# ${getDocTitle(diaries)}\n\n")
 
         // Group by date
         val grouped = diaries.groupBy { it.diary.date }
         grouped.forEach { (date, entries) ->
-            sb.append("## ${DateUtils.formatDisplay(date)}\n\n")
             entries.forEach { entry ->
                 val d = entry.diary
+                sb.append("## ${DateUtils.formatDisplay(date)} ${DateUtils.getWeekDay(date)}\n\n")
                 if (d.title.isNotBlank()) {
                     sb.append("### ${d.title}\n\n")
                 }
-                if (d.mood.isNotEmpty() || d.weather.isNotEmpty()) {
-                    sb.append("> ")
-                    if (d.mood.isNotEmpty()) sb.append("心情: ${d.mood} ")
-                    if (d.weather.isNotEmpty()) sb.append("天气: ${d.weather}")
-                    sb.append("\n\n")
-                }
+                val metaParts = mutableListOf<String>()
+                if (d.mood.isNotEmpty()) metaParts.add("心情: ${d.mood}")
+                if (d.weather.isNotEmpty()) metaParts.add("天气: ${d.weather}")
                 if (entry.tags.isNotEmpty()) {
-                    sb.append("标签: ${entry.tags.joinToString("、") { it.name }}\n\n")
+                    metaParts.add("标签: ${entry.tags.joinToString("、") { it.name }}")
+                }
+                if (metaParts.isNotEmpty()) {
+                    sb.append("> ${metaParts.joinToString("  ")}\n\n")
                 }
                 sb.append("${d.content}\n\n")
-                sb.append("---\n\n")
+                sb.append("---\n\n\n\n")
             }
         }
 
@@ -310,7 +329,7 @@ object ExportUtils {
     ): String {
         val ext = when (format) {
             ExportFormat.TXT -> "txt"
-            ExportFormat.WORD -> "doc"
+            ExportFormat.WORD -> "docx"
             ExportFormat.PDF -> "pdf"
             ExportFormat.JSON -> "json"
             ExportFormat.MARKDOWN -> "md"

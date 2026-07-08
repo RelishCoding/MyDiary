@@ -94,7 +94,7 @@ fun SettingsScreen(
     }
 
     val wordExportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/msword")
+        contract = ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
     ) { uri ->
         if (uri != null) {
             exportViewModel.export(uri, ExportFormat.WORD)
