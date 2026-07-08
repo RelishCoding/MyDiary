@@ -100,7 +100,8 @@ fun SearchScreen(
                     items(results, key = { it.diary.id }) { diaryWithTags ->
                         DiaryCard(
                             diaryWithTags = diaryWithTags,
-                            onClick = { onDiaryClick(diaryWithTags.diary.id) }
+                            onClick = { onDiaryClick(diaryWithTags.diary.id) },
+                            searchKeyword = query.trim()
                         )
                     }
                 }

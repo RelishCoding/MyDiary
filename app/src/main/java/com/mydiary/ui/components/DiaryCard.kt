@@ -30,7 +30,8 @@ import com.mydiary.util.DateUtils
 fun DiaryCard(
     diaryWithTags: DiaryWithTags,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    searchKeyword: String = ""
 ) {
     val diary = diaryWithTags.diary
     Card(
@@ -83,13 +84,29 @@ fun DiaryCard(
             }
 
             // Content preview
-            Text(
-                text = diary.content.ifBlank { "（无内容）" },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
-            )
+            val content = diary.content
+            if (content.isBlank()) {
+                Text(
+                    text = "（无内容）",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+            } else if (searchKeyword.isNotBlank()) {
+                HighlightedText(
+                    fullText = content,
+                    keyword = searchKeyword
+                )
+            } else {
+                Text(
+                    text = content,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
 
             // Tags
             if (diaryWithTags.tags.isNotEmpty()) {
