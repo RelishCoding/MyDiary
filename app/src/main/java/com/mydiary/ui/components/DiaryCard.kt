@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mydiary.data.db.DiaryWithTags
+import com.mydiary.util.DateUtils
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -50,7 +51,7 @@ fun DiaryCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = diary.date,
+                    text = "${diary.date}  ${DateUtils.getWeekDay(diary.date)}",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )

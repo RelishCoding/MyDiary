@@ -142,8 +142,9 @@ private fun CalendarView(
         Spacer(modifier = Modifier.height(8.dp))
 
         // Selected date's diaries
+        val selectedDateStr = DateUtils.formatDate(selectedDate)
         Text(
-            text = DateUtils.formatDisplay(DateUtils.formatDate(selectedDate)),
+            text = "${DateUtils.formatDisplay(selectedDateStr)}  ${DateUtils.getWeekDay(selectedDateStr)}",
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             color = MaterialTheme.colorScheme.onSurface

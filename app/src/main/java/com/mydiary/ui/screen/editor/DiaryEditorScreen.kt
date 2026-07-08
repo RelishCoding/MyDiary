@@ -165,7 +165,7 @@ fun DiaryEditorScreen(
                     )
                     TextButton(onClick = { showDatePicker = true }) {
                         Text(
-                            text = DateUtils.formatDisplay(state.date),
+                            text = "${DateUtils.formatDisplay(state.date)}  ${DateUtils.getWeekDay(state.date)}",
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Medium

@@ -161,7 +161,7 @@ private fun DiaryViewerContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = DateUtils.formatDisplay(diary.date),
+                    text = "${DateUtils.formatDisplay(diary.date)}  ${DateUtils.getWeekDay(diary.date)}",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Medium

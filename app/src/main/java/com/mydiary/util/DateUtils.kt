@@ -36,6 +36,23 @@ object DateUtils {
         }
     }
 
+    private val weekDayNames = arrayOf(
+        "星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"
+    )
+
+    /**
+     * 由日期字符串（yyyy-MM-dd）计算星期几，返回 "星期一"…"星期日"。
+     * 解析失败时返回空字符串。
+     */
+    fun getWeekDay(dateStr: String): String {
+        return try {
+            val dayOfWeek = parseDate(dateStr).dayOfWeek.value // Monday=1 … Sunday=7
+            weekDayNames[dayOfWeek - 1]
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
     fun formatTime(timestamp: Long): String = timeFormatter.format(Date(timestamp))
 
     fun getMonthGrid(yearMonth: YearMonth): List<LocalDate?> {
