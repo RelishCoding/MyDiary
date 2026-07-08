@@ -15,17 +15,24 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -33,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,8 +57,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mydiary.util.DateUtils
 import com.mydiary.util.ExportFormat
 import com.mydiary.util.ExportUtils
+import java.time.Instant
+import java.time.ZoneId
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,6 +77,12 @@ fun SettingsScreen(
 
     var showSetPinDialog by remember { mutableStateOf(false) }
     var showRemovePinDialog by remember { mutableStateOf(false) }
+
+    // 导出日期范围
+    val exportFromDate by exportViewModel.fromDate.collectAsStateWithLifecycle()
+    val exportToDate by exportViewModel.toDate.collectAsStateWithLifecycle()
+    var showFromDatePicker by remember { mutableStateOf(false) }
+    var showToDatePicker by remember { mutableStateOf(false) }
 
     // Export launchers
     val txtExportLauncher = rememberLauncherForActivityResult(
@@ -172,12 +189,74 @@ fun SettingsScreen(
 
             // Data section
             SectionTitle("数据")
+
+            // 日期范围选择
+            val rangeLabel = when {
+                exportFromDate != null && exportToDate != null ->
+                    "${DateUtils.formatDisplay(exportFromDate!!)} ~ ${DateUtils.formatDisplay(exportToDate!!)}"
+                exportFromDate != null -> "${DateUtils.formatDisplay(exportFromDate!!)} 之后"
+                exportToDate != null -> "${DateUtils.formatDisplay(exportToDate!!)} 之前"
+                else -> "全部日记"
+            }
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.CalendarMonth,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "导出范围",
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        Text(
+                            text = rangeLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                    }
+                    OutlinedButton(onClick = { showFromDatePicker = true }) {
+                        Text(exportFromDate?.let { DateUtils.formatShortDisplay(it) } ?: "起")
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    OutlinedButton(onClick = { showToDatePicker = true }) {
+                        Text(exportToDate?.let { DateUtils.formatShortDisplay(it) } ?: "止")
+                    }
+                    if (exportFromDate != null || exportToDate != null) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        IconButton(onClick = { exportViewModel.clearDateRange() }) {
+                            Icon(
+                                Icons.Default.Clear,
+                                contentDescription = "清除范围",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
             SettingsCard(
                 icon = Icons.Default.Description,
                 title = "导出为 TXT",
                 subtitle = "纯文本格式，通用性强",
                 onClick = {
-                    txtExportLauncher.launch(ExportUtils.generateFileName(ExportFormat.TXT))
+                    txtExportLauncher.launch(
+                        exportViewModel.generateFileName(ExportFormat.TXT)
+                    )
                 }
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -186,7 +265,9 @@ fun SettingsScreen(
                 title = "导出为 Word",
                 subtitle = "可编辑，适合二次排版",
                 onClick = {
-                    wordExportLauncher.launch(ExportUtils.generateFileName(ExportFormat.WORD))
+                    wordExportLauncher.launch(
+                        exportViewModel.generateFileName(ExportFormat.WORD)
+                    )
                 }
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -195,7 +276,9 @@ fun SettingsScreen(
                 title = "导出为 PDF",
                 subtitle = "排版固定，适合分享和打印",
                 onClick = {
-                    pdfExportLauncher.launch(ExportUtils.generateFileName(ExportFormat.PDF))
+                    pdfExportLauncher.launch(
+                        exportViewModel.generateFileName(ExportFormat.PDF)
+                    )
                 }
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -204,7 +287,9 @@ fun SettingsScreen(
                 title = "导出为 JSON",
                 subtitle = "保留所有结构和标签信息",
                 onClick = {
-                    jsonExportLauncher.launch(ExportUtils.generateFileName(ExportFormat.JSON))
+                    jsonExportLauncher.launch(
+                        exportViewModel.generateFileName(ExportFormat.JSON)
+                    )
                 }
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -213,7 +298,9 @@ fun SettingsScreen(
                 title = "导出为 Markdown",
                 subtitle = "适合开发者和技术写作",
                 onClick = {
-                    markdownExportLauncher.launch(ExportUtils.generateFileName(ExportFormat.MARKDOWN))
+                    markdownExportLauncher.launch(
+                        exportViewModel.generateFileName(ExportFormat.MARKDOWN)
+                    )
                 }
             )
 
@@ -269,6 +356,54 @@ fun SettingsScreen(
             },
             onDismiss = { showRemovePinDialog = false }
         )
+    }
+
+    // 导出起始日期选择
+    if (showFromDatePicker) {
+        val datePickerState = rememberDatePickerState()
+        DatePickerDialog(
+            onDismissRequest = { showFromDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let { millis ->
+                        val date = Instant.ofEpochMilli(millis)
+                            .atZone(ZoneId.systemDefault())
+                            .toLocalDate()
+                        exportViewModel.setFromDate(DateUtils.formatDate(date))
+                    }
+                    showFromDatePicker = false
+                }) { Text("确定") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showFromDatePicker = false }) { Text("取消") }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    // 导出截止日期选择
+    if (showToDatePicker) {
+        val datePickerState = rememberDatePickerState()
+        DatePickerDialog(
+            onDismissRequest = { showToDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let { millis ->
+                        val date = Instant.ofEpochMilli(millis)
+                            .atZone(ZoneId.systemDefault())
+                            .toLocalDate()
+                        exportViewModel.setToDate(DateUtils.formatDate(date))
+                    }
+                    showToDatePicker = false
+                }) { Text("确定") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showToDatePicker = false }) { Text("取消") }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
     }
 }
 

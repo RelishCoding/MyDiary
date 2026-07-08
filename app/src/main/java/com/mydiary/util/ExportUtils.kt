@@ -302,15 +302,28 @@ object ExportUtils {
         }
     }
 
-    fun generateFileName(format: ExportFormat): String {
-        val timestamp = System.currentTimeMillis()
-        return when (format) {
-            ExportFormat.TXT -> "mydiary_export_$timestamp.txt"
-            ExportFormat.WORD -> "mydiary_export_$timestamp.doc"
-            ExportFormat.PDF -> "mydiary_export_$timestamp.pdf"
-            ExportFormat.JSON -> "mydiary_export_$timestamp.json"
-            ExportFormat.MARKDOWN -> "mydiary_export_$timestamp.md"
+    fun generateFileName(
+        format: ExportFormat,
+        diaries: List<DiaryWithTags> = emptyList(),
+        fromDate: String? = null,
+        toDate: String? = null
+    ): String {
+        val ext = when (format) {
+            ExportFormat.TXT -> "txt"
+            ExportFormat.WORD -> "doc"
+            ExportFormat.PDF -> "pdf"
+            ExportFormat.JSON -> "json"
+            ExportFormat.MARKDOWN -> "md"
         }
+        // 起始日期：优先用传入的，否则取日记中最早的
+        val start = fromDate ?: diaries.minByOrNull { it.diary.date }?.diary?.date
+        // 截止日期：优先用传入的，否则取日记中最晚的
+        val end = toDate ?: diaries.maxByOrNull { it.diary.date }?.diary?.date
+        val rangePart = when {
+            start != null && end != null -> "${start.replace("-", "")}_${end.replace("-", "")}"
+            else -> "空"
+        }
+        return "我的日记_$rangePart.$ext"
     }
 }
 
