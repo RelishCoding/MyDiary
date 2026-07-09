@@ -4,27 +4,33 @@
 
 ## 功能特性
 
-- **日记管理**：创建、编辑、删除日记
-- **日历视图**：月历展示，标记有日记的日期，点击快速查看
-- **列表视图**：按时间倒序浏览所有日记
-- **关键词搜索**：全文搜索日记标题和内容
-- **标签管理**：自定义标签，给日记分类
+- **日记管理**：创建、编辑、删除日记，支持标题、正文、心情 emoji、天气 emoji
+- **日历视图**：月历展示，标记有日记的日期，点击日期快速查看当天日记
+- **列表视图**：按时间倒序浏览所有日记，一键切换日历/列表模式
+- **日记查看器**：点击日记卡片进入详情查看，可直接跳转编辑
+- **关键词搜索**：全文搜索日记标题和内容，高亮显示匹配结果
+- **标签管理**：自定义标签（名称+颜色），给日记分类，点击标签查看关联日记
 - **心情记录**：每条日记可选择心情 emoji
 - **天气记录**：每条日记可选择天气 emoji
-- **密码锁**：4 位数字密码保护应用隐私
-- **数据导出**：导出为 JSON 或 Markdown 格式
+- **日记统计**：查看日记总数，支持按日期范围筛选，统计各心情分布（进度条可视化）
+- **密码锁**：4 位数字密码保护应用隐私，密码以哈希形式安全存储
+- **主题切换**：支持跟随系统 / 亮色模式 / 暗色模式，多款主题配色可选
+- **多格式导出**：支持导出为 TXT、Word、PDF、JSON、Markdown 五种格式，可自定义导出日期范围
+- **备份导入**：从本 APP 导出的 JSON 备份文件恢复日记，自动去重（完全重复的日记跳过），缺失标签自动创建
 
 ## 技术栈
 
 | 技术 | 用途 |
 |------|------|
-| Kotlin | 编程语言 |
+| Kotlin 2.0 | 编程语言 |
 | Jetpack Compose | 声明式 UI 框架 |
+| Material Design 3 | UI 设计规范，支持动态配色 |
 | Room (SQLite) | 本地数据库存储 |
-| Hilt | 依赖注入 |
+| Hilt (Dagger) | 依赖注入 |
 | Navigation Compose | 页面导航 |
-| DataStore | 偏好设置存储 (PIN) |
-| Material Design 3 | UI 设计规范 |
+| DataStore Preferences | 偏好设置存储（密码哈希、主题模式、主题颜色） |
+| Kotlin Coroutines + Flow | 异步任务与响应式数据流 |
+| SAF (Storage Access Framework) | 文件导出与导入，无需申请存储权限 |
 
 ## 项目架构
 
@@ -32,14 +38,15 @@
 MVVM + Repository 模式
 
 View (Compose)  →  ViewModel  →  Repository  →  Room (SQLite)
-                                             →  DataStore (PIN)
+                                             →  DataStore (PIN / 主题)
 ```
 
 ## 环境要求
 
 - Android Studio Koala (2024.1.1) 或更高版本
 - JDK 17
-- Android SDK 34 (compileSdk)
+- Gradle 8.7（通过 Gradle Wrapper 自动下载）
+- compileSdk / targetSdk 35
 - 最低支持 Android 8.0 (API 26)
 
 ## 构建和运行
@@ -49,14 +56,18 @@ View (Compose)  →  ViewModel  →  Repository  →  Room (SQLite)
 3. 连接 Android 设备或启动模拟器
 4. 点击运行按钮（或 `Shift+F10`）
 
-> **注意**：如果从命令行构建，需要先运行一次 Android Studio 的 Gradle Sync 来生成 `gradle/wrapper/gradle-wrapper.jar`。或者执行 `gradle wrapper --gradle-version 8.7` 生成 wrapper 文件。
+> **注意**：
+> 
+> 如果从命令行构建，需要先运行一次 Android Studio 的 Gradle Sync 来生成 `gradle/wrapper/gradle-wrapper.jar`。
+> 
+> 或者执行 `gradle wrapper --gradle-version 8.7` 生成 wrapper 文件。
 
 ## 数据存储说明
 
 所有数据完全存储在设备本地：
 
 - **日记数据**：SQLite 数据库 (`mydiary.db`)
-- **密码哈希**：DataStore 偏好文件
+- **密码哈希 / 主题设置**：DataStore 偏好文件
 - **无任何网络请求**：应用不包含任何联网代码
 
 > ⚠️ 卸载应用会删除所有数据，请定期使用「导出」功能备份。
@@ -80,42 +91,61 @@ View (Compose)  →  ViewModel  →  Repository  →  Room (SQLite)
 |------|------|------|
 | id | Long | 主键，自增 |
 | name | String | 标签名称 |
-| color | String | 标签颜色 (ARGB hex) |
+| color | String | 标签颜色 (hex，默认 `#8E6CFF`) |
 
 ### diary_tags 关联表
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| diaryId | Long | 外键→diaries.id |
-| tagId | Long | 外键→tags.id |
+| diaryId | Long | 外键→diaries.id（级联删除） |
+| tagId | Long | 外键→tags.id（级联删除） |
 
 ## 项目结构
 
 ```
 app/src/main/java/com/mydiary/
-├── MainActivity.kt           # 入口 Activity
+├── MainActivity.kt           # 入口 Activity（含密码锁判断逻辑）
 ├── MyDiaryApp.kt             # Application 类 (Hilt)
 ├── data/
-│   ├── db/                   # Room: Entity, DAO, Database
-│   ├── repository/           # 数据仓库
-│   └── settings/             # DataStore 设置
-├── di/                       # Hilt 依赖注入模块
+│   ├── db/                   # Room: Entity, DAO, Database, DiaryWithTags
+│   ├── repository/           # DiaryRepository 数据仓库
+│   └── settings/             # DataStore：密码、主题模式、主题颜色
+├── di/                       # Hilt 依赖注入模块 (AppModule)
 ├── ui/
-│   ├── theme/                # 颜色、字体、主题
-│   ├── components/           # 通用 UI 组件
-│   ├── navigation/           # 导航
+│   ├── theme/                # Color、Theme、Typography
+│   ├── components/           # 通用 UI 组件（CalendarWidget、DiaryCard、EmptyState、HighlightedText）
+│   ├── navigation/           # NavHost、BottomBar、Screen 路由定义
 │   └── screen/
-│       ├── home/             # 首页 (日历+列表)
-│       ├── editor/           # 日记编辑
-│       ├── search/           # 搜索
-│       ├── tags/             # 标签管理
-│       ├── settings/         # 设置 (导出+密码)
-│       └── lock/             # 密码锁
-└── util/                     # 工具类
+│       ├── home/             # 首页：日历视图 + 列表视图
+│       ├── editor/           # 日记创建与编辑
+│       ├── viewer/           # 日记详情查看
+│       ├── search/           # 关键词搜索（高亮匹配）
+│       ├── tags/             # 标签列表 + 标签下的日记列表
+│       ├── statistics/       # 日记统计（总数、心情分布、日期范围筛选）
+│       ├── settings/         # 设置（主题、密码、导出、导入）
+│       └── lock/             # 密码锁界面
+└── util/
+    ├── Constants.kt          # 常量定义
+    ├── DateUtils.kt          # 日期格式化工具
+    ├── ExportUtils.kt        # 五种格式导出实现（TXT/Word/PDF/JSON/Markdown）
+    ├── ImportUtils.kt        # JSON 备份解析与校验
+    └── SecurityUtils.kt      # PIN 码哈希与验证
 ```
 
 ## 导出格式
 
+支持按日期范围筛选后导出，文件名自动带上日期区间。
+
+### TXT
+纯文本格式，通用性强，适合在任何文本编辑器中查看。
+
+### Word（HTML 包装的 .docx）
+可在 Word 中打开并二次排版，带样式（标题、分隔线、心情/天气/标签元信息）。
+
+### PDF
+排版固定，A4 尺寸分页，适合分享和打印，支持正文多行换行。
+
 ### JSON
+保留所有结构和标签信息，用于后续导入恢复。
 ```json
 [
   {
@@ -125,27 +155,39 @@ app/src/main/java/com/mydiary/
     "date": "2026-07-04",
     "mood": "😊",
     "weather": "☀️",
+    "createdAt": 1720080000000,
+    "updatedAt": 1720080000000,
     "tags": [{"name": "日常", "color": "#FF8E6CFF"}]
   }
 ]
 ```
 
 ### Markdown
+适合开发者和技术写作场景，结构清晰。
 ```markdown
-# 我的日记
+# 我的日记（2026年07月04日 ~ 2026年07月09日）
 
-## 2026年07月04日
+## 2026年07月04日 星期六
 
 ### 日记标题
 
-> 心情: 😊 天气: ☀️
-
-标签: 日常
+> 心情: 😊  天气: ☀️  标签: 日常
 
 正文内容...
 
 ---
 ```
+
+## 备份导入
+
+从设置页面选择「从 JSON 备份恢复日记」，通过系统文件选择器选取本 APP 导出的 `.json` 备份文件：
+
+- 导入前会弹出确认弹窗，显示文件名和恢复说明
+- **自动去重**：通过日期 + 标题 + 正文 + 心情 + 天气五字段精确匹配，完全相同的日记自动跳过
+- **标签处理**：已存在的同名标签直接复用，不存在的自动创建
+- 导入完成后 Toast 提示「新增 X 篇，跳过 Y 篇」
+
+> 目前仅支持 JSON 格式备份的导入恢复，如需后续导回本 APP，请务必保留一份 JSON 备份。
 
 ## License
 
