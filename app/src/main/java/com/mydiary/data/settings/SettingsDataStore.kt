@@ -16,6 +16,7 @@ class SettingsDataStore(private val context: Context) {
 
     companion object {
         private val PIN_HASH = stringPreferencesKey("pin_hash")
+        private val THEME_MODE = stringPreferencesKey("theme_mode")
     }
 
     val pinHash: Flow<String?> = context.dataStore.data.map { it[PIN_HASH] }
@@ -31,4 +32,20 @@ class SettingsDataStore(private val context: Context) {
     }
 
     suspend fun getPinHash(): String? = context.dataStore.data.first()[PIN_HASH]
+
+    // ── 主题模式 ─────────────────────────────────────────────
+
+    val themeMode: Flow<String> = context.dataStore.data.map { it[THEME_MODE] ?: ThemeMode.SYSTEM.value }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.dataStore.edit { prefs ->
+            prefs[THEME_MODE] = mode.value
+        }
+    }
+}
+
+enum class ThemeMode(val value: String, val label: String) {
+    SYSTEM("system", "跟随系统"),
+    LIGHT("light", "亮色模式"),
+    DARK("dark", "暗色模式")
 }

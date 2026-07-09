@@ -11,6 +11,7 @@ import androidx.navigation.compose.rememberNavController
 import com.mydiary.ui.navigation.MyDiaryNavigation
 import com.mydiary.ui.screen.lock.LockScreen
 import com.mydiary.ui.screen.lock.LockViewModel
+import com.mydiary.ui.screen.settings.SettingsViewModel
 import com.mydiary.ui.theme.MyDiaryTheme
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -20,7 +21,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MyDiaryTheme {
+            val settingsViewModel: SettingsViewModel = hiltViewModel()
+            val themeMode by settingsViewModel.themeMode.collectAsStateWithLifecycle()
+
+            MyDiaryTheme(themeMode = themeMode) {
                 val lockViewModel: LockViewModel = hiltViewModel()
                 val isUnlocked by lockViewModel.isUnlocked.collectAsStateWithLifecycle()
                 val hasPin by lockViewModel.hasPin.collectAsStateWithLifecycle()

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mydiary.data.repository.DiaryRepository
 import com.mydiary.data.settings.SettingsDataStore
+import com.mydiary.data.settings.ThemeMode
 import com.mydiary.util.SecurityUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +25,12 @@ class SettingsViewModel @Inject constructor(
     val hasPin: StateFlow<Boolean> = settingsDataStore.pinHash
         .map { it != null }
         .stateIn(viewModelScope, SharingStarted.Lazily, false)
+
+    val themeMode: StateFlow<ThemeMode> = settingsDataStore.themeMode
+        .map { modeStr ->
+            ThemeMode.entries.firstOrNull { it.value == modeStr } ?: ThemeMode.SYSTEM
+        }
+        .stateIn(viewModelScope, SharingStarted.Lazily, ThemeMode.SYSTEM)
 
     private val _diaryCount = MutableStateFlow(0)
     val diaryCount: StateFlow<Int> = _diaryCount.asStateFlow()
@@ -67,6 +74,12 @@ class SettingsViewModel @Inject constructor(
     fun refreshCount() {
         viewModelScope.launch {
             _diaryCount.value = repository.getDiaryCount()
+        }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch {
+            settingsDataStore.setThemeMode(mode)
         }
     }
 }

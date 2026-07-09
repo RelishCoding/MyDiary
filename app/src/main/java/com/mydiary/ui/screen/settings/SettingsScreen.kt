@@ -15,11 +15,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material3.AlertDialog
@@ -57,6 +60,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mydiary.data.settings.ThemeMode
 import com.mydiary.util.DateUtils
 import com.mydiary.util.ExportFormat
 import com.mydiary.util.ExportUtils
@@ -157,6 +161,33 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp)
         ) {
+            // Appearance section
+            SectionTitle("外观")
+            val currentThemeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+            ThemeMode.entries.forEach { mode ->
+                val icon = when (mode) {
+                    com.mydiary.data.settings.ThemeMode.SYSTEM -> Icons.Default.BrightnessMedium
+                    com.mydiary.data.settings.ThemeMode.LIGHT -> Icons.Default.LightMode
+                    com.mydiary.data.settings.ThemeMode.DARK -> Icons.Default.DarkMode
+                }
+                SettingsCard(
+                    icon = icon,
+                    title = mode.label,
+                    subtitle = if (currentThemeMode == mode) "当前" else "",
+                    trailing = {
+                        androidx.compose.material3.RadioButton(
+                            selected = currentThemeMode == mode,
+                            onClick = { viewModel.setThemeMode(mode) }
+                        )
+                    }
+                )
+                if (mode != ThemeMode.entries.last()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
             // About section
             SectionTitle("关于")
             SettingsCard(
