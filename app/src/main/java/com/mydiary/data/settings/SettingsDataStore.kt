@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.mydiary.ui.theme.ThemeColor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -17,6 +18,7 @@ class SettingsDataStore(private val context: Context) {
     companion object {
         private val PIN_HASH = stringPreferencesKey("pin_hash")
         private val THEME_MODE = stringPreferencesKey("theme_mode")
+        private val THEME_COLOR = stringPreferencesKey("theme_color")
     }
 
     val pinHash: Flow<String?> = context.dataStore.data.map { it[PIN_HASH] }
@@ -40,6 +42,16 @@ class SettingsDataStore(private val context: Context) {
     suspend fun setThemeMode(mode: ThemeMode) {
         context.dataStore.edit { prefs ->
             prefs[THEME_MODE] = mode.value
+        }
+    }
+
+    // ── 主题配色 ─────────────────────────────────────────────
+
+    val themeColor: Flow<String> = context.dataStore.data.map { it[THEME_COLOR] ?: ThemeColor.PURPLE.value }
+
+    suspend fun setThemeColor(color: ThemeColor) {
+        context.dataStore.edit { prefs ->
+            prefs[THEME_COLOR] = color.value
         }
     }
 }

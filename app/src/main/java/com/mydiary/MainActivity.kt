@@ -23,8 +23,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settingsViewModel: SettingsViewModel = hiltViewModel()
             val themeMode by settingsViewModel.themeMode.collectAsStateWithLifecycle()
+            val themeColor by settingsViewModel.themeColor.collectAsStateWithLifecycle()
 
-            MyDiaryTheme(themeMode = themeMode) {
+            MyDiaryTheme(themeMode = themeMode, themeColor = themeColor) {
                 val lockViewModel: LockViewModel = hiltViewModel()
                 val isUnlocked by lockViewModel.isUnlocked.collectAsStateWithLifecycle()
                 val hasPin by lockViewModel.hasPin.collectAsStateWithLifecycle()

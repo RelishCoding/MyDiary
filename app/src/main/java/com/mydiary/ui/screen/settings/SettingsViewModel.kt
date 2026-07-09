@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.mydiary.data.repository.DiaryRepository
 import com.mydiary.data.settings.SettingsDataStore
 import com.mydiary.data.settings.ThemeMode
+import com.mydiary.ui.theme.ThemeColor
 import com.mydiary.util.SecurityUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +32,12 @@ class SettingsViewModel @Inject constructor(
             ThemeMode.entries.firstOrNull { it.value == modeStr } ?: ThemeMode.SYSTEM
         }
         .stateIn(viewModelScope, SharingStarted.Lazily, ThemeMode.SYSTEM)
+
+    val themeColor: StateFlow<ThemeColor> = settingsDataStore.themeColor
+        .map { colorStr ->
+            ThemeColor.entries.firstOrNull { it.value == colorStr } ?: ThemeColor.PURPLE
+        }
+        .stateIn(viewModelScope, SharingStarted.Lazily, ThemeColor.PURPLE)
 
     private val _diaryCount = MutableStateFlow(0)
     val diaryCount: StateFlow<Int> = _diaryCount.asStateFlow()
@@ -80,6 +87,12 @@ class SettingsViewModel @Inject constructor(
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
             settingsDataStore.setThemeMode(mode)
+        }
+    }
+
+    fun setThemeColor(color: ThemeColor) {
+        viewModelScope.launch {
+            settingsDataStore.setThemeColor(color)
         }
     }
 }
