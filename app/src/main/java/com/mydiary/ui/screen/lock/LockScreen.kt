@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,12 +24,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import kotlinx.coroutines.delay
 
 @Composable
 fun LockScreen(
@@ -37,10 +38,22 @@ fun LockScreen(
 ) {
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
+    var pendingUnlock by remember { mutableStateOf(false) }
 
     val keyboardController = LocalSoftwareKeyboardController.current
-    val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
+
+    // 解锁流程：先用 Compose 的 keyboardController 异步请求隐藏 IME，
+    // 等待足够时间让 IME 完成隐藏动画（通常 200~300ms），再触发组合切换，
+    // 避免 OutlinedTextField 被销毁时 IME 还未收起导致键盘残留。
+    // MainActivity 侧还有一层 InputMethodManager 兜底 hide。
+    LaunchedEffect(pendingUnlock) {
+        if (pendingUnlock) {
+            keyboardController?.hide()
+            delay(250)
+            onUnlocked()
+        }
+    }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -72,11 +85,7 @@ fun LockScreen(
                         if (it.length == 4) {
                             viewModel.verifyPin(
                                 pin = it,
-                                onSuccess = {
-                                    keyboardController?.hide()
-                                    focusManager.clearFocus()
-                                    onUnlocked()
-                                },
+                                onSuccess = { pendingUnlock = true },
                                 onFailure = {
                                     error = true
                                     pin = ""
