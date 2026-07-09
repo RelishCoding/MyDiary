@@ -1,5 +1,6 @@
 package com.mydiary.ui.screen.settings
 
+import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -71,7 +72,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mydiary.data.settings.ThemeMode
 import com.mydiary.util.DateUtils
 import com.mydiary.util.ExportFormat
-import com.mydiary.util.ExportUtils
 import com.mydiary.ui.theme.ThemeColor
 import com.mydiary.ui.theme.appColorSchemes
 import java.time.Instant
@@ -82,15 +82,20 @@ import java.time.ZoneId
 fun SettingsScreen(
     onNavigateToStatistics: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
-    exportViewModel: ExportViewModel = hiltViewModel()
+    exportViewModel: ExportViewModel = hiltViewModel(),
+    importViewModel: ImportViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     val hasPin by viewModel.hasPin.collectAsStateWithLifecycle()
     val diaryCount by viewModel.diaryCount.collectAsStateWithLifecycle()
     val exportResult by exportViewModel.exportResult.collectAsStateWithLifecycle()
+    val importResult by importViewModel.importResult.collectAsStateWithLifecycle()
 
     var showSetPinDialog by remember { mutableStateOf(false) }
     var showRemovePinDialog by remember { mutableStateOf(false) }
+    var pendingImportUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var pendingImportFileName by remember { mutableStateOf("") }
+    var showImportConfirmDialog by remember { mutableStateOf(false) }
 
     // 导出日期范围
     val exportFromDate by exportViewModel.fromDate.collectAsStateWithLifecycle()
@@ -139,6 +144,16 @@ fun SettingsScreen(
         }
     }
 
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            pendingImportUri = uri
+            pendingImportFileName = context.getDisplayName(uri)
+            showImportConfirmDialog = true
+        }
+    }
+
     // Show export result as Toast
     LaunchedEffect(exportResult) {
         when (exportResult) {
@@ -149,6 +164,22 @@ fun SettingsScreen(
             is ExportResult.Error -> {
                 Toast.makeText(context, (exportResult as ExportResult.Error).message, Toast.LENGTH_LONG).show()
                 exportViewModel.clearResult()
+            }
+            else -> {}
+        }
+    }
+
+    LaunchedEffect(importResult) {
+        when (importResult) {
+            is ImportResult.Success -> {
+                Toast.makeText(context, (importResult as ImportResult.Success).message, Toast.LENGTH_SHORT).show()
+                viewModel.refreshCount()
+                exportViewModel.refreshDiaries()
+                importViewModel.clearResult()
+            }
+            is ImportResult.Error -> {
+                Toast.makeText(context, (importResult as ImportResult.Error).message, Toast.LENGTH_LONG).show()
+                importViewModel.clearResult()
             }
             else -> {}
         }
@@ -280,6 +311,25 @@ fun SettingsScreen(
             // Data section
             SectionTitle("数据")
 
+            SettingsCard(
+                icon = Icons.Default.Info,
+                title = "备份导入说明",
+                subtitle = "目前仅支持恢复本 APP 之前导出的 JSON 备份，导入后会写入当前本地数据库"
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            SettingsCard(
+                icon = Icons.Default.Code,
+                title = "从 JSON 备份恢复日记",
+                subtitle = "选择本 APP 导出的 JSON 备份文件，恢复到当前设备",
+                onClick = {
+                    importBackupLauncher.launch(
+                        arrayOf("application/json", "text/plain")
+                    )
+                }
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
             // 日期范围选择
             val rangeLabel = when {
                 exportFromDate != null && exportToDate != null ->
@@ -408,6 +458,11 @@ fun SettingsScreen(
                 title = "说明",
                 subtitle = "所有数据仅存储在本地，不会上传到任何服务器"
             )
+            SettingsCard(
+                icon = Icons.Default.Description,
+                title = "备份提醒",
+                subtitle = "导入恢复目前只支持 JSON 备份；如需后续导回本 APP，请务必导出一份 JSON，其他格式可按你的需要自行选择"
+            )
         }
     }
 
@@ -445,6 +500,56 @@ fun SettingsScreen(
                 )
             },
             onDismiss = { showRemovePinDialog = false }
+        )
+    }
+
+    if (showImportConfirmDialog && pendingImportUri != null) {
+        AlertDialog(
+            onDismissRequest = {
+                showImportConfirmDialog = false
+                pendingImportUri = null
+                pendingImportFileName = ""
+            },
+            title = { Text("确认恢复备份") },
+            text = {
+                Column {
+                    Text(
+                        text = "所选 JSON 备份将恢复到当前本地数据库。",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "文件名：${pendingImportFileName.ifBlank { "未知文件" }}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "已存在的完全重复日记会自动跳过，其他内容会直接写入当前设备。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingImportUri?.let { importViewModel.importBackup(it) }
+                        showImportConfirmDialog = false
+                        pendingImportUri = null
+                        pendingImportFileName = ""
+                    }
+                ) { Text("开始恢复") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showImportConfirmDialog = false
+                        pendingImportUri = null
+                        pendingImportFileName = ""
+                    }
+                ) { Text("取消") }
+            }
         )
     }
 
@@ -495,6 +600,18 @@ fun SettingsScreen(
             DatePicker(state = datePickerState)
         }
     }
+}
+
+private fun android.content.Context.getDisplayName(uri: android.net.Uri): String {
+    val projection = arrayOf(OpenableColumns.DISPLAY_NAME)
+    return contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+        val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+        if (nameIndex >= 0 && cursor.moveToFirst()) {
+            cursor.getString(nameIndex).orEmpty()
+        } else {
+            ""
+        }
+    }.orEmpty()
 }
 
 @Composable

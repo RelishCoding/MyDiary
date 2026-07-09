@@ -91,4 +91,12 @@ class DiaryRepository(
 
     suspend fun getDiariesByDateRange(fromDate: String, toDate: String): List<DiaryWithTags> =
         diaryDao.getDiariesByDateRange(fromDate, toDate)
+
+    suspend fun hasExactDiary(
+        date: String,
+        title: String,
+        content: String,
+        mood: String,
+        weather: String
+    ): Boolean = diaryDao.hasExactDiary(date, title, content, mood, weather)
 }

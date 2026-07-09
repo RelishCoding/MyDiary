@@ -76,4 +76,23 @@ interface DiaryDao {
         ORDER BY date DESC, updatedAt DESC
     """)
     suspend fun getDiariesByDateRange(fromDate: String, toDate: String): List<DiaryWithTags>
+
+    @Query("""
+        SELECT EXISTS(
+            SELECT 1 FROM diaries
+            WHERE date = :date
+              AND title = :title
+              AND content = :content
+              AND mood = :mood
+              AND weather = :weather
+            LIMIT 1
+        )
+    """)
+    suspend fun hasExactDiary(
+        date: String,
+        title: String,
+        content: String,
+        mood: String,
+        weather: String
+    ): Boolean
 }

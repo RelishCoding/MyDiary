@@ -44,6 +44,10 @@ class ExportViewModel @Inject constructor(
     val allDiaries: StateFlow<List<com.mydiary.data.db.DiaryWithTags>> = _allDiaries.asStateFlow()
 
     init {
+        refreshDiaries()
+    }
+
+    fun refreshDiaries() {
         viewModelScope.launch {
             _allDiaries.value = repository.getAllDiariesOnce()
         }
