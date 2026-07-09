@@ -21,6 +21,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -33,6 +37,10 @@ fun LockScreen(
 ) {
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
+
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val focusRequester = remember { FocusRequester() }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -64,7 +72,11 @@ fun LockScreen(
                         if (it.length == 4) {
                             viewModel.verifyPin(
                                 pin = it,
-                                onSuccess = { onUnlocked() },
+                                onSuccess = {
+                                    keyboardController?.hide()
+                                    focusManager.clearFocus()
+                                    onUnlocked()
+                                },
                                 onFailure = {
                                     error = true
                                     pin = ""
@@ -78,7 +90,9 @@ fun LockScreen(
                 isError = error,
                 supportingText = if (error) ({ Text("密码错误，请重试") }) else null,
                 singleLine = true,
-                modifier = Modifier.size(width = 200.dp, height = 80.dp)
+                modifier = Modifier
+                    .size(width = 200.dp, height = 80.dp)
+                    .focusRequester(focusRequester)
             )
         }
     }
