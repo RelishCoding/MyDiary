@@ -42,6 +42,9 @@ class SettingsViewModel @Inject constructor(
     private val _diaryCount = MutableStateFlow(0)
     val diaryCount: StateFlow<Int> = _diaryCount.asStateFlow()
 
+    val trashCount: StateFlow<Int> = repository.getTrashedCount()
+        .stateIn(viewModelScope, SharingStarted.Lazily, 0)
+
     private val _exportMessage = MutableStateFlow<String?>(null)
     val exportMessage: StateFlow<String?> = _exportMessage.asStateFlow()
 

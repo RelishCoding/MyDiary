@@ -330,7 +330,7 @@ fun DiaryEditorScreen(
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
             title = { Text("删除日记") },
-            text = { Text("确定要删除这篇日记吗？删除后无法恢复。") },
+            text = { Text("确定要删除这篇日记吗？删除后会移入回收站，可随时恢复。") },
             confirmButton = {
                 TextButton(onClick = {
                     showDeleteDialog = false

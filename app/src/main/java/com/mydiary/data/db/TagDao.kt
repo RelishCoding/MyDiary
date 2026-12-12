@@ -40,6 +40,11 @@ interface TagDao {
     @Query("DELETE FROM diary_tags WHERE diaryId = :diaryId AND tagId = :tagId")
     suspend fun deleteDiaryTag(diaryId: Long, tagId: Long)
 
-    @Query("SELECT COUNT(*) FROM diary_tags WHERE tagId = :tagId")
+    // 只统计未删除日记，回收站里的不计入标签篇数
+    @Query("""
+        SELECT COUNT(*) FROM diary_tags AS dt
+        INNER JOIN diaries AS d ON d.id = dt.diaryId
+        WHERE dt.tagId = :tagId AND d.isDeleted = 0
+    """)
     suspend fun getDiaryCountForTag(tagId: Long): Int
 }

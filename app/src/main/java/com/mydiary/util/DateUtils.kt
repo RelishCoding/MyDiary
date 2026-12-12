@@ -13,6 +13,7 @@ object DateUtils {
     private val displayFormatter = DateTimeFormatter.ofPattern(Constants.DATE_DISPLAY_PATTERN)
     private val displayShortFormatter = DateTimeFormatter.ofPattern(Constants.DATE_DISPLAY_SHORT_PATTERN)
     private val timeFormatter = SimpleDateFormat(Constants.TIME_FORMAT_PATTERN, Locale.getDefault())
+    private val dateTimeFormatter = SimpleDateFormat(Constants.DATE_TIME_FORMAT_PATTERN, Locale.getDefault())
 
     fun today(): String = LocalDate.now().format(dateFormatter)
 
@@ -54,6 +55,9 @@ object DateUtils {
     }
 
     fun formatTime(timestamp: Long): String = timeFormatter.format(Date(timestamp))
+
+    /** 时间戳 → "yyyy-MM-dd HH:mm"，用于展示删除时间等精确到分钟的时刻 */
+    fun formatDateTime(timestamp: Long): String = dateTimeFormatter.format(Date(timestamp))
 
     fun getMonthGrid(yearMonth: YearMonth): List<LocalDate?> {
         val firstDay = yearMonth.atDay(1)

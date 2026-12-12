@@ -18,6 +18,7 @@ import com.mydiary.ui.screen.settings.SettingsScreen
 import com.mydiary.ui.screen.statistics.StatisticsScreen
 import com.mydiary.ui.screen.tags.TaggedDiariesScreen
 import com.mydiary.ui.screen.tags.TagsScreen
+import com.mydiary.ui.screen.trash.TrashScreen
 import com.mydiary.ui.screen.viewer.DiaryViewerScreen
 
 @Composable
@@ -132,7 +133,16 @@ fun MyDiaryNavigation(navController: NavHostController) {
                 SettingsScreen(
                     onNavigateToStatistics = {
                         navController.navigate(Screen.Statistics.route)
+                    },
+                    onNavigateToTrash = {
+                        navController.navigate(Screen.Trash.route)
                     }
+                )
+            }
+
+            composable(Screen.Trash.route) {
+                TrashScreen(
+                    onBack = { navController.popBackStack() }
                 )
             }
 

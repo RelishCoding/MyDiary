@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
@@ -81,6 +82,7 @@ import java.time.ZoneId
 @Composable
 fun SettingsScreen(
     onNavigateToStatistics: () -> Unit,
+    onNavigateToTrash: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
     exportViewModel: ExportViewModel = hiltViewModel(),
     importViewModel: ImportViewModel = hiltViewModel()
@@ -88,6 +90,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val hasPin by viewModel.hasPin.collectAsStateWithLifecycle()
     val diaryCount by viewModel.diaryCount.collectAsStateWithLifecycle()
+    val trashCount by viewModel.trashCount.collectAsStateWithLifecycle()
     val exportResult by exportViewModel.exportResult.collectAsStateWithLifecycle()
     val importResult by importViewModel.importResult.collectAsStateWithLifecycle()
 
@@ -310,6 +313,14 @@ fun SettingsScreen(
 
             // Data section
             SectionTitle("数据")
+
+            SettingsCard(
+                icon = Icons.Default.DeleteSweep,
+                title = "回收站",
+                subtitle = if (trashCount > 0) "$trashCount 篇已删除的日记，可恢复" else "回收站是空的",
+                onClick = onNavigateToTrash
+            )
+            Spacer(modifier = Modifier.height(8.dp))
 
             SettingsCard(
                 icon = Icons.Default.Info,

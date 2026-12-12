@@ -136,7 +136,8 @@ class DiaryEditorViewModel @Inject constructor(
     fun delete() {
         viewModelScope.launch {
             if (_state.value.id > 0) {
-                repository.deleteDiaryById(_state.value.id)
+                // 软删除：先进回收站，可在「设置 → 回收站」恢复
+                repository.softDeleteDiary(_state.value.id)
             }
             _state.value = _state.value.copy(isDeleted = true)
         }

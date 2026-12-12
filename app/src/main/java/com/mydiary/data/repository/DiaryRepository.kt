@@ -73,11 +73,27 @@ class DiaryRepository(
      */
     suspend fun <T> runInTransaction(block: suspend () -> T): T = db.withTransaction { block() }
 
-    suspend fun deleteDiary(diary: DiaryEntity) =
-        diaryDao.deleteDiary(diary)
+    // ── 回收站（软删除）──────────────────────────────────────
 
-    suspend fun deleteDiaryById(id: Long) =
-        diaryDao.deleteDiaryById(id)
+    /** 移入回收站：日记本体与标签关联都保留，可随时恢复 */
+    suspend fun softDeleteDiary(id: Long) =
+        diaryDao.softDeleteDiary(id, System.currentTimeMillis())
+
+    suspend fun restoreDiary(id: Long) =
+        diaryDao.restoreDiary(id)
+
+    /** 彻底删除，仅对回收站中的日记生效 */
+    suspend fun permanentlyDeleteDiary(id: Long) =
+        diaryDao.deleteTrashedDiary(id)
+
+    suspend fun emptyTrash() =
+        diaryDao.emptyTrash()
+
+    fun getTrashedDiaries(): Flow<List<DiaryWithTags>> =
+        diaryDao.getTrashedDiariesWithTags()
+
+    fun getTrashedCount(): Flow<Int> =
+        diaryDao.getTrashedCount()
 
     suspend fun getDiaryCount(): Int =
         diaryDao.getDiaryCount()
