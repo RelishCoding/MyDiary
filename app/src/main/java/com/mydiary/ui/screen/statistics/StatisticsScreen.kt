@@ -1,8 +1,6 @@
 package com.mydiary.ui.screen.statistics
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,14 +10,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
@@ -27,7 +23,6 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -43,14 +38,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mydiary.util.Constants
 import com.mydiary.util.DateUtils
 import java.time.Instant
 import java.time.ZoneId
@@ -191,32 +182,27 @@ fun StatisticsScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // ── 心情统计 ──
-            if (state.moodCounts.isNotEmpty()) {
-                Text(
-                    text = "心情统计",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.height(12.dp))
+            StreakSection(state.streak)
 
-                val maxCount = state.moodCounts.values.maxOrNull() ?: 1
-                state.moodCounts.forEach { (mood, count) ->
-                    MoodStatRow(
-                        mood = mood,
-                        count = count,
-                        maxCount = maxCount
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                }
-            } else if (state.isLoaded && state.totalCount > 0) {
-                Text(
-                    text = "暂无心情数据",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.outline
-                )
-            }
+            Spacer(modifier = Modifier.height(24.dp))
+
+            WordSection(state.wordStats)
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            MoodSection(state)
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            WeatherSection(state)
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            TagSection(state)
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            HeatmapSection(state = state, onYearSelected = viewModel::selectYear)
         }
     }
 
@@ -239,6 +225,130 @@ fun StatisticsScreen(
             onDismiss = { showToDatePicker = false }
         )
     }
+}
+
+/** 连续写作：始终基于全部日记，筛选范围只影响下面按范围统计的分区 */
+@Composable
+private fun StreakSection(streak: StreakStats) {
+    StatSectionTitle(title = "连续写作", note = "基于全部日记，不受上面的时间范围影响")
+    Spacer(modifier = Modifier.height(12.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        MetricCard(
+            title = "写作天数",
+            value = "${streak.writingDays} 天",
+            modifier = Modifier.weight(1f)
+        )
+        MetricCard(
+            title = "当前连续",
+            value = "${streak.currentStreak} 天",
+            modifier = Modifier.weight(1f)
+        )
+        MetricCard(
+            title = "最长连续",
+            value = "${streak.longestStreak} 天",
+            caption = streak.longestStreakEnd?.let { "截至 ${DateUtils.formatShortDisplay(it)}" },
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun WordSection(stats: WordStats) {
+    StatSectionTitle(title = "字数统计", note = "只算正文，不含标题与空白字符")
+    Spacer(modifier = Modifier.height(12.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        MetricCard(
+            title = "总字数",
+            value = "${stats.totalChars}",
+            modifier = Modifier.weight(1f)
+        )
+        MetricCard(
+            title = "平均每篇",
+            value = "${stats.averageChars}",
+            modifier = Modifier.weight(1f)
+        )
+        MetricCard(
+            title = "单篇最多",
+            value = "${stats.longestChars}",
+            caption = stats.longestDate?.let { DateUtils.formatShortDisplay(it) },
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun MoodSection(state: StatisticsState) {
+    if (state.moodCounts.isNotEmpty()) {
+        StatSectionTitle(title = "心情统计")
+        Spacer(modifier = Modifier.height(12.dp))
+
+        val maxCount = state.moodCounts.values.maxOrNull() ?: 1
+        state.moodCounts.forEach { (mood, count) ->
+            StatBarRow(label = mood, count = count, maxCount = maxCount)
+            Spacer(modifier = Modifier.height(10.dp))
+        }
+    } else if (state.isLoaded && state.totalCount > 0) {
+        EmptyStatHint("暂无心情数据")
+    }
+}
+
+@Composable
+private fun WeatherSection(state: StatisticsState) {
+    if (state.weatherCounts.isNotEmpty()) {
+        StatSectionTitle(title = "天气统计")
+        Spacer(modifier = Modifier.height(12.dp))
+
+        val maxCount = state.weatherCounts.values.maxOrNull() ?: 1
+        state.weatherCounts.forEach { (weather, count) ->
+            StatBarRow(label = weather, count = count, maxCount = maxCount)
+            Spacer(modifier = Modifier.height(10.dp))
+        }
+    } else if (state.isLoaded && state.totalCount > 0) {
+        EmptyStatHint("暂无天气数据")
+    }
+}
+
+@Composable
+private fun TagSection(state: StatisticsState) {
+    if (state.tagCounts.isNotEmpty()) {
+        StatSectionTitle(title = "标签统计")
+        Spacer(modifier = Modifier.height(12.dp))
+
+        val maxCount = state.tagCounts.maxOf { it.count }
+        state.tagCounts.forEach { stat ->
+            TagStatRow(stat = stat, maxCount = maxCount)
+            Spacer(modifier = Modifier.height(10.dp))
+        }
+    } else if (state.isLoaded && state.totalCount > 0) {
+        EmptyStatHint("暂无标签数据")
+    }
+}
+
+@Composable
+private fun HeatmapSection(state: StatisticsState, onYearSelected: (Int) -> Unit) {
+    StatSectionTitle(title = "年度热力图", note = "基于全部日记，不受上面的时间范围影响")
+    Spacer(modifier = Modifier.height(12.dp))
+    YearHeatmap(
+        year = state.heatmapYear,
+        years = state.heatmapYears,
+        counts = state.heatmapCounts,
+        onYearSelected = onYearSelected
+    )
+}
+
+@Composable
+private fun EmptyStatHint(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.outline
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -265,47 +375,5 @@ private fun DatePickerSheet(
         }
     ) {
         DatePicker(state = datePickerState)
-    }
-}
-
-@Composable
-private fun MoodStatRow(
-    mood: String,
-    count: Int,
-    maxCount: Int
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = mood,
-            style = MaterialTheme.typography.titleLarge,
-            // 心情不再限定为内置 emoji（导入的备份可能带任意字符串），限制单行避免撑破这一行
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.size(width = 40.dp, height = 32.dp)
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Column(
-            modifier = Modifier.weight(1f)
-        ) {
-            LinearProgressIndicator(
-                progress = { if (maxCount > 0) count.toFloat() / maxCount else 0f },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp)),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
-            )
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = "$count 篇",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(56.dp)
-        )
     }
 }
