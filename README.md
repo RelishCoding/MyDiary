@@ -182,7 +182,7 @@ app/src/main/java/com/mydiary/
 │       ├── search/           # 关键词搜索（高亮匹配；防抖 0.3 秒 + 结果上限 200 条）
 │       ├── tags/             # 标签列表 + 标签下的日记列表
 │       ├── statistics/       # 日记统计（总数、连续写作、字数、心情/天气/标签分布、年度热力图、日期范围筛选；聚合在 DAO 的 SQL 里，排序与字数统计在 StatisticsCalculator）
-│       ├── settings/         # 设置（主题、密码、导出、导入）
+│       ├── settings/         # 设置：SettingsScreen 只做顶栏与分组组装，外观 / 关于 / 隐私 / 数据 / MyDiary 五个分组各一个文件，共用的标题与卡片在 SettingsComponents.kt
 │       └── lock/             # 密码锁界面（全屏 Dialog 叠在导航之上，保留编辑中的草稿）
 └── util/
     ├── Constants.kt          # 常量定义
