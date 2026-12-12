@@ -2,11 +2,11 @@ package com.mydiary.ui.screen.statistics
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.mydiary.data.db.DiaryWithTags
 import com.mydiary.data.repository.DiaryRepository
 import com.mydiary.util.Constants
 import com.mydiary.util.DateUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -62,7 +62,10 @@ data class StatisticsState(
 )
 
 /**
- * 只负责取数与组装状态；所有聚合算法都在 [StatisticsCalculator] 里，便于单测覆盖。
+ * 只负责取数与组装状态：聚合在 DAO 的 SQL 里，排序与字数统计在 [StatisticsCalculator] 里。
+ *
+ * P3-2 之前这里会拉全表实体再在内存里数，现在每个维度各发一条聚合查询，
+ * 只有字数统计仍要读正文（口径按 UTF-16 码元计，SQL 侧复现不了）。
  */
 @HiltViewModel
 class StatisticsViewModel @Inject constructor(
@@ -72,81 +75,74 @@ class StatisticsViewModel @Inject constructor(
     private val _state = MutableStateFlow(StatisticsState())
     val state: StateFlow<StatisticsState> = _state.asStateFlow()
 
-    /**
-     * 全量日记（不含回收站）。连续天数与热力图始终基于它，不受日期范围筛选影响；
-     * 筛选也只是在内存里过滤同一份数据，避免两个维度来自两次查询而不同步。
-     */
-    private var allDiaries: List<DiaryWithTags> = emptyList()
+    /** 连续切换筛选时丢弃上一次还没跑完的查询，避免旧结果后到把新状态覆盖掉 */
+    private var refreshJob: Job? = null
 
     init {
         loadAll()
     }
 
     fun loadAll() {
-        viewModelScope.launch {
-            val all = repository.getAllDiariesOnce()
-            allDiaries = all
-            publish(filtered = all, all = all, fromDate = null, toDate = null)
-        }
+        refresh(fromDate = null, toDate = null)
     }
 
     fun filterByDateRange(fromDate: String?, toDate: String?) {
-        viewModelScope.launch {
-            val all = repository.getAllDiariesOnce()
-            allDiaries = all
-            // date 是 yyyy-MM-dd，字典序即时间序，可以直接用区间比较
-            val from = fromDate ?: MIN_DATE
-            val to = toDate ?: MAX_DATE
-            val list = if (fromDate == null && toDate == null) {
-                all
-            } else {
-                all.filter { it.diary.date in from..to }
-            }
-            publish(filtered = list, all = all, fromDate = fromDate, toDate = toDate)
-        }
+        refresh(fromDate, toDate)
     }
 
-    /** 切换热力图年份。只重算热力图数据，其余维度不动。 */
+    /** 切换热力图年份。只重查热力图数据，其余维度不动。 */
     fun selectYear(year: Int) {
-        val current = _state.value
-        if (year == current.heatmapYear) return
-        _state.value = current.copy(
-            heatmapYear = year,
-            heatmapCounts = StatisticsCalculator.countsForYear(allDiaries, year)
-        )
-    }
-
-    private fun publish(
-        filtered: List<DiaryWithTags>,
-        all: List<DiaryWithTags>,
-        fromDate: String?,
-        toDate: String?
-    ) {
-        val label = when {
-            fromDate != null && toDate != null -> "${DateUtils.formatDisplay(fromDate)} ~ ${DateUtils.formatDisplay(toDate)}"
-            fromDate != null -> "${DateUtils.formatDisplay(fromDate)} 之后"
-            toDate != null -> "${DateUtils.formatDisplay(toDate)} 之前"
-            else -> "全部日记"
+        if (year == _state.value.heatmapYear) return
+        viewModelScope.launch {
+            val counts = repository.countByDateForYear(yearPattern(year))
+            _state.value = _state.value.copy(
+                heatmapYear = year,
+                heatmapCounts = StatisticsCalculator.toDailyCounts(counts)
+            )
         }
-        val year = _state.value.heatmapYear
-        _state.value = StatisticsState(
-            totalCount = filtered.size,
-            moodCounts = StatisticsCalculator.countByField(filtered.map { it.diary.mood }, Constants.MOODS),
-            weatherCounts = StatisticsCalculator.countByField(filtered.map { it.diary.weather }, Constants.WEATHERS),
-            tagCounts = StatisticsCalculator.countByTag(filtered),
-            wordStats = StatisticsCalculator.computeWordStats(filtered),
-            streak = StatisticsCalculator.computeStreak(all),
-            heatmapYear = year,
-            heatmapYears = StatisticsCalculator.availableYears(all),
-            heatmapCounts = StatisticsCalculator.countsForYear(all, year),
-            dateRangeLabel = label,
-            isFiltered = fromDate != null || toDate != null,
-            isLoaded = true
-        )
     }
 
-    private companion object {
-        const val MIN_DATE = "0000-01-01"
-        const val MAX_DATE = "9999-12-31"
+    private fun refresh(fromDate: String?, toDate: String?) {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
+            val year = _state.value.heatmapYear
+
+            // 受筛选影响的维度：总数、心情、天气、标签、字数
+            val total = repository.countDiariesInRange(fromDate, toDate)
+            val moods = repository.countMoodsInRange(fromDate, toDate)
+            val weathers = repository.countWeathersInRange(fromDate, toDate)
+            val tags = repository.countTagsInRange(fromDate, toDate)
+            val contents = repository.loadContentsInRange(fromDate, toDate)
+
+            // 全量维度：连续写作与热力图始终基于全部日记，不受日期范围筛选影响
+            val allDates = repository.distinctDiaryDates()
+            val heatmap = repository.countByDateForYear(yearPattern(year))
+
+            _state.value = StatisticsState(
+                totalCount = total,
+                moodCounts = StatisticsCalculator.sortFieldCounts(moods, Constants.MOODS),
+                weatherCounts = StatisticsCalculator.sortFieldCounts(weathers, Constants.WEATHERS),
+                tagCounts = StatisticsCalculator.sortTagCounts(tags),
+                wordStats = StatisticsCalculator.computeWordStats(contents),
+                streak = StatisticsCalculator.computeStreak(allDates),
+                heatmapYear = year,
+                heatmapYears = StatisticsCalculator.availableYears(allDates),
+                heatmapCounts = StatisticsCalculator.toDailyCounts(heatmap),
+                dateRangeLabel = dateRangeLabel(fromDate, toDate),
+                isFiltered = fromDate != null || toDate != null,
+                isLoaded = true
+            )
+        }
     }
+
+    private fun dateRangeLabel(fromDate: String?, toDate: String?): String = when {
+        fromDate != null && toDate != null ->
+            "${DateUtils.formatDisplay(fromDate)} ~ ${DateUtils.formatDisplay(toDate)}"
+        fromDate != null -> "${DateUtils.formatDisplay(fromDate)} 之后"
+        toDate != null -> "${DateUtils.formatDisplay(toDate)} 之前"
+        else -> "全部日记"
+    }
+
+    /** date 是 yyyy-MM-dd，LIKE 模式与 `startsWith("$year-")` 等价 */
+    private fun yearPattern(year: Int): String = "$year-%"
 }

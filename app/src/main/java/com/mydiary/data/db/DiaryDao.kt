@@ -113,4 +113,95 @@ interface DiaryDao {
         mood: String,
         weather: String
     ): Boolean
+
+    // ── 统计聚合（P3-2）──────────────────────────────────────
+    // 聚合都在 SQL 里做，界面层只负责排序与展示，不再把整表实体读进内存。
+    // :fromDate / :toDate 传 null 表示该侧不设限，一条 SQL 同时覆盖「全部日记」与「日期区间」。
+
+    @Query("""
+        SELECT COUNT(*) FROM diaries
+        WHERE isDeleted = 0
+          AND (:fromDate IS NULL OR date >= :fromDate)
+          AND (:toDate IS NULL OR date <= :toDate)
+    """)
+    suspend fun countDiariesInRange(fromDate: String?, toDate: String?): Int
+
+    /**
+     * 心情分布。取值先 TRIM 再聚合，空白心情（没选）直接过滤掉。
+     *
+     * TRIM 的字符集是 ASCII 空白（空格、Tab、换行、垂直制表、换页、回车），与 Kotlin 的
+     * [String.trim] 相比不含全角空格等 Unicode 空白——心情值来自编辑页 chip 或导入的备份，
+     * 实际只会出现普通空格，这个差异只在极端数据下才看得到。
+     *
+     * 不拿内置列表当白名单过滤：导入的备份可能带着列表之外的 emoji，
+     * 用白名单会把这些日记直接漏掉，导致总数与各心情之和对不上。
+     */
+    @Query("""
+        SELECT TRIM(mood, char(32) || char(9) || char(10) || char(11) || char(12) || char(13)) AS value,
+               COUNT(*) AS count
+        FROM diaries
+        WHERE isDeleted = 0
+          AND TRIM(mood, char(32) || char(9) || char(10) || char(11) || char(12) || char(13)) != ''
+          AND (:fromDate IS NULL OR date >= :fromDate)
+          AND (:toDate IS NULL OR date <= :toDate)
+        GROUP BY value
+    """)
+    suspend fun countMoodsInRange(fromDate: String?, toDate: String?): List<FieldCountRow>
+
+    /** 天气分布，口径与 [countMoodsInRange] 一致 */
+    @Query("""
+        SELECT TRIM(weather, char(32) || char(9) || char(10) || char(11) || char(12) || char(13)) AS value,
+               COUNT(*) AS count
+        FROM diaries
+        WHERE isDeleted = 0
+          AND TRIM(weather, char(32) || char(9) || char(10) || char(11) || char(12) || char(13)) != ''
+          AND (:fromDate IS NULL OR date >= :fromDate)
+          AND (:toDate IS NULL OR date <= :toDate)
+        GROUP BY value
+    """)
+    suspend fun countWeathersInRange(fromDate: String?, toDate: String?): List<FieldCountRow>
+
+    /**
+     * 标签分布：一篇日记有多个标签时各计一次；同一标签在一篇里不会重复（关联表主键约束）。
+     * 回收站里的日记不计入。
+     */
+    @Query("""
+        SELECT t.id AS id, t.name AS name, t.color AS color, COUNT(*) AS count
+        FROM tags AS t
+        INNER JOIN diary_tags AS dt ON dt.tagId = t.id
+        INNER JOIN diaries AS d ON d.id = dt.diaryId
+        WHERE d.isDeleted = 0
+          AND (:fromDate IS NULL OR d.date >= :fromDate)
+          AND (:toDate IS NULL OR d.date <= :toDate)
+        GROUP BY t.id, t.name, t.color
+    """)
+    suspend fun countTagsInRange(fromDate: String?, toDate: String?): List<TagCountRow>
+
+    /**
+     * 字数统计用的正文投影。
+     *
+     * 这一项没法下推：口径是「非空白字符数」且按 UTF-16 码元计（一个 emoji 算 2 个字），
+     * 而 SQLite 的 length() 按码点计（一个 emoji 算 1 个），SQL 侧复现不了这个口径。
+     * 所以退而求其次，只投影日期与正文两列，不 JOIN 标签、不构造 [DiaryWithTags]，
+     * 省掉关联查询与实体组装的开销。
+     */
+    @Query("""
+        SELECT date AS date, content AS content FROM diaries
+        WHERE isDeleted = 0
+          AND (:fromDate IS NULL OR date >= :fromDate)
+          AND (:toDate IS NULL OR date <= :toDate)
+    """)
+    suspend fun loadContentsInRange(fromDate: String?, toDate: String?): List<DiaryContentRow>
+
+    /** 连续写作与可选年份用：只取日期这一列，始终基于全部日记，不受日期范围筛选影响 */
+    @Query("SELECT DISTINCT date FROM diaries WHERE isDeleted = 0")
+    suspend fun distinctDiaryDates(): List<String>
+
+    /** [yearPattern] 形如 `2026-%`，与 `date.startsWith("2026-")` 等价 */
+    @Query("""
+        SELECT date AS date, COUNT(*) AS count FROM diaries
+        WHERE isDeleted = 0 AND date LIKE :yearPattern
+        GROUP BY date
+    """)
+    suspend fun countByDateForYear(yearPattern: String): List<DateCountRow>
 }

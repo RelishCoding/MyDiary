@@ -12,7 +12,7 @@
 - **标签管理**：自定义标签（名称+颜色），给日记分类，点击标签查看关联日记；名称不能重复，删除前会二次确认并说明影响范围
 - **心情记录**：每条日记可选择心情 emoji；导入备份带来的内置列表之外的取值，在编辑页会补一个已选中的 chip，可原样保留或再点一次清除
 - **天气记录**：每条日记可选择天气 emoji；内置列表之外的取值处理方式与心情相同
-- **日记统计**：日记总数、连续写作（写作天数 / 当前连续 / 最长连续）、字数统计（总字数 / 平均每篇 / 单篇最多）、心情分布、天气分布、标签分布、年度热力图；支持按日期范围筛选（连续写作与热力图始终基于全部日记，不受筛选影响）。心情与天气按数据里实际出现的取值聚合，导入备份带来的内置列表之外的 emoji 也会统计
+- **日记统计**：日记总数、连续写作（写作天数 / 当前连续 / 最长连续）、字数统计（总字数 / 平均每篇 / 单篇最多）、心情分布、天气分布、标签分布、年度热力图；支持按日期范围筛选（连续写作与热力图始终基于全部日记，不受筛选影响）。心情与天气按数据里实际出现的取值聚合，导入备份带来的内置列表之外的 emoji 也会统计；各维度聚合都在 SQL 里完成，只有字数统计仍需读正文
 - **密码锁**：4 位数字密码保护应用隐私，密码用 PBKDF2（随机盐 + 12 万次迭代）哈希存储；连续输错 5 次进入冷却（30 秒起逐次翻倍，封顶 5 分钟）
 - **自动上锁**：退到后台超过宽限期（默认 1 分钟，可选 立即 / 1 分钟 / 5 分钟 / 从不）后重新上锁；宽限期内切回应用无需重新输密码，避免在多个 App 之间来回切换时频繁解锁
 - **防截图**：可选开启，禁止截屏并避免任务概览图泄露日记内容
@@ -83,12 +83,12 @@ View (Compose)  →  ViewModel  →  Repository  →  Room (SQLite)
 | `ExportUtilsTest` | 文件名、文档标题、元信息行、HTML 转义、TXT / Word / Markdown / JSON 输出结构、进度回调、取消、导出再导入的往返 |
 | `SecurityUtilsTest` | PIN 哈希格式与盐随机、校验、旧版 SHA-256 兼容、损坏的存储值 |
 | `HighlightedTextTest` | 搜索片段截取与前后省略号 |
-| `StatisticsCalculatorTest` | 心情 / 天气聚合与排序、标签统计、字数口径、连续写作、热力图数据 |
+| `StatisticsCalculatorTest` | 心情 / 天气与标签分布的排序、字数口径、连续写作、热力图计数转换 |
 
 两点说明：
 
 - `android.jar` 里的 `org.json` 是抛异常的桩实现，所以测试额外依赖了真实的 `org.json:json`。
-- 为了能直接测，导出与统计里与 Android 无关的纯逻辑用 `internal` 而不是 `private`（`ExportUtils` 的文本写出、`StatisticsCalculator`）。
+- 为了能直接测，导出与统计里与 Android 无关的纯逻辑用 `internal` 而不是 `private`（`ExportUtils` 的文本写出、`StatisticsCalculator`）。统计的聚合本身已下推到 DAO 的 SQL，不在这层，所以 SQL 部分要靠仪器测试才能覆盖。
 
 ## 数据存储说明
 
@@ -150,7 +150,7 @@ app/src/main/java/com/mydiary/
 ├── MainActivity.kt           # 入口 Activity（自动上锁生命周期监听、锁屏叠层、防截图窗口标记）
 ├── MyDiaryApp.kt             # Application 类 (Hilt)
 ├── data/
-│   ├── db/                   # Room: Entity, DAO, Database, Migrations, DiaryWithTags
+│   ├── db/                   # Room: Entity, DAO, Database, Migrations, DiaryWithTags, StatisticsRows（统计聚合查询的投影行）
 │   ├── repository/           # DiaryRepository 数据仓库
 │   └── settings/             # DataStore（密码、主题）+ PinAuthenticator（校验、冷却、旧哈希升级）
 ├── di/                       # Hilt 依赖注入模块 (AppModule)
@@ -164,7 +164,7 @@ app/src/main/java/com/mydiary/
 │       ├── viewer/           # 日记详情查看
 │       ├── search/           # 关键词搜索（高亮匹配）
 │       ├── tags/             # 标签列表 + 标签下的日记列表
-│       ├── statistics/       # 日记统计（总数、连续写作、字数、心情/天气/标签分布、年度热力图、日期范围筛选；聚合算法在 StatisticsCalculator）
+│       ├── statistics/       # 日记统计（总数、连续写作、字数、心情/天气/标签分布、年度热力图、日期范围筛选；聚合在 DAO 的 SQL 里，排序与字数统计在 StatisticsCalculator）
 │       ├── settings/         # 设置（主题、密码、导出、导入）
 │       └── lock/             # 密码锁界面（全屏 Dialog 叠在导航之上，保留编辑中的草稿）
 └── util/
@@ -177,7 +177,7 @@ app/src/main/java/com/mydiary/
 
 app/src/test/java/com/mydiary/  # 纯 JVM 单测（不需要设备）
 ├── util/                    # DateUtils、ImportUtils、ExportUtils、SecurityUtils
-└── ui/                      # HighlightedText 片段截取、统计聚合算法
+└── ui/                      # HighlightedText 片段截取、统计排序与字数算法
 ```
 
 ## 导出格式

@@ -1,11 +1,15 @@
 package com.mydiary.data.repository
 
 import androidx.room.withTransaction
+import com.mydiary.data.db.DateCountRow
+import com.mydiary.data.db.DiaryContentRow
 import com.mydiary.data.db.DiaryDao
 import com.mydiary.data.db.DiaryEntity
 import com.mydiary.data.db.DiaryTagCrossRef
 import com.mydiary.data.db.DiaryWithTags
+import com.mydiary.data.db.FieldCountRow
 import com.mydiary.data.db.MyDiaryDatabase
+import com.mydiary.data.db.TagCountRow
 import com.mydiary.data.db.TagDao
 import com.mydiary.data.db.TagEntity
 import kotlinx.coroutines.flow.Flow
@@ -127,6 +131,33 @@ class DiaryRepository(
 
     suspend fun getTagById(id: Long): TagEntity? =
         tagDao.getTagById(id)
+
+    // ── 统计聚合（P3-2）─────────────────────────────────────
+    // 聚合在 SQL 里完成，统计页不再拉全表实体；日期范围传 null 表示该侧不设限。
+
+    suspend fun countDiariesInRange(fromDate: String?, toDate: String?): Int =
+        diaryDao.countDiariesInRange(fromDate, toDate)
+
+    suspend fun countMoodsInRange(fromDate: String?, toDate: String?): List<FieldCountRow> =
+        diaryDao.countMoodsInRange(fromDate, toDate)
+
+    suspend fun countWeathersInRange(fromDate: String?, toDate: String?): List<FieldCountRow> =
+        diaryDao.countWeathersInRange(fromDate, toDate)
+
+    suspend fun countTagsInRange(fromDate: String?, toDate: String?): List<TagCountRow> =
+        diaryDao.countTagsInRange(fromDate, toDate)
+
+    /** 字数统计仍需读正文（口径按 UTF-16 码元计，SQL 侧复现不了），只投影日期与正文两列 */
+    suspend fun loadContentsInRange(fromDate: String?, toDate: String?): List<DiaryContentRow> =
+        diaryDao.loadContentsInRange(fromDate, toDate)
+
+    /** 连续写作与可选年份用，始终基于全部日记，不受日期范围筛选影响 */
+    suspend fun distinctDiaryDates(): List<String> =
+        diaryDao.distinctDiaryDates()
+
+    /** [yearPattern] 形如 `2026-%` */
+    suspend fun countByDateForYear(yearPattern: String): List<DateCountRow> =
+        diaryDao.countByDateForYear(yearPattern)
 
     // ── Export support ─────────────────────────────────────
 

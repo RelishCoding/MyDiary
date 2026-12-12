@@ -1,44 +1,39 @@
 package com.mydiary.ui.screen.statistics
 
-import com.mydiary.data.db.DiaryEntity
-import com.mydiary.data.db.DiaryWithTags
-import com.mydiary.data.db.TagEntity
+import com.mydiary.data.db.DateCountRow
+import com.mydiary.data.db.DiaryContentRow
+import com.mydiary.data.db.FieldCountRow
+import com.mydiary.data.db.TagCountRow
 import com.mydiary.util.Constants
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
+/**
+ * P3-2 之后聚合（GROUP BY / COUNT / TRIM / DISTINCT）已下推到 DAO 的 SQL，
+ * 这里覆盖的是仍然留在 Kotlin 侧的排序、字数统计与连续写作计算。
+ * SQL 里的口径（空白取值过滤、回收站排除、标签 JOIN）需要仪器测试才能覆盖。
+ */
 class StatisticsCalculatorTest {
 
-    private fun entry(
-        id: Long = 1L,
-        date: String = "2026-01-02",
-        title: String = "",
-        content: String = "",
-        mood: String = "",
-        weather: String = "",
-        tags: List<TagEntity> = emptyList()
-    ) = DiaryWithTags(
-        diary = DiaryEntity(
-            id = id,
-            title = title,
-            content = content,
-            date = date,
-            mood = mood,
-            weather = weather
-        ),
-        tags = tags
-    )
+    private fun field(value: String, count: Int) = FieldCountRow(value, count)
+
+    private fun tag(id: Long, name: String, count: Int) = TagCountRow(id, name, "#8E6CFF", count)
+
+    private fun content(date: String = "2026-01-02", text: String = "") =
+        DiaryContentRow(date = date, content = text)
+
+    private fun day(date: String, count: Int = 1) = DateCountRow(date, count)
 
     private val today = LocalDate.of(2026, 12, 13)
 
-    // ── countByField ────────────────────────────────────────
+    // ── sortFieldCounts ─────────────────────────────────────
 
     @Test
-    fun `按数量降序聚合且忽略空白取值`() {
-        val counts = StatisticsCalculator.countByField(
-            listOf("😊", "", "  ", "😊", "😢"),
+    fun `按数量降序排序`() {
+        val counts = StatisticsCalculator.sortFieldCounts(
+            listOf(field("😢", 1), field("😊", 2)),
             Constants.MOODS
         )
         assertEquals(mapOf("😊" to 2, "😢" to 1), counts)
@@ -46,21 +41,23 @@ class StatisticsCalculatorTest {
     }
 
     @Test
-    fun `取值会先 trim 再聚合`() {
-        val counts = StatisticsCalculator.countByField(listOf(" 😊 ", "😊"), Constants.MOODS)
-        assertEquals(mapOf("😊" to 2), counts)
+    fun `没有聚合行时返回空 map`() {
+        assertTrue(StatisticsCalculator.sortFieldCounts(emptyList(), Constants.MOODS).isEmpty())
     }
 
     @Test
     fun `数量相同时内置取值按原有顺序`() {
-        val counts = StatisticsCalculator.countByField(listOf("😢", "😊"), Constants.MOODS)
+        val counts = StatisticsCalculator.sortFieldCounts(
+            listOf(field("😢", 1), field("😊", 1)),
+            Constants.MOODS
+        )
         assertEquals(listOf("😊", "😢"), counts.keys.toList())
     }
 
     @Test
     fun `列表外取值排在同数量的内置取值之后`() {
-        val counts = StatisticsCalculator.countByField(
-            listOf("🥺", "😊", "🤯", "🥺"),
+        val counts = StatisticsCalculator.sortFieldCounts(
+            listOf(field("🥺", 2), field("😊", 1), field("🤯", 1)),
             Constants.MOODS
         )
         assertEquals(listOf("🥺", "😊", "🤯"), counts.keys.toList())
@@ -68,44 +65,45 @@ class StatisticsCalculatorTest {
 
     @Test
     fun `多个列表外取值数量相同时按字典序`() {
-        val counts = StatisticsCalculator.countByField(listOf("b", "a"), emptyList())
+        val counts = StatisticsCalculator.sortFieldCounts(
+            listOf(field("b", 1), field("a", 1)),
+            emptyList()
+        )
         assertEquals(listOf("a", "b"), counts.keys.toList())
     }
 
-    // ── countByTag ──────────────────────────────────────────
+    // ── sortTagCounts ───────────────────────────────────────
 
     @Test
-    fun `标签按篇数统计且多标签各计一次`() {
-        val diaries = listOf(
-            entry(id = 1, tags = listOf(TagEntity(1, "日常"), TagEntity(2, "旅行"))),
-            entry(id = 2, tags = listOf(TagEntity(1, "日常")))
+    fun `标签按篇数降序并透传 id 与颜色`() {
+        val stats = StatisticsCalculator.sortTagCounts(
+            listOf(tag(1, "日常", 2), tag(2, "旅行", 1))
         )
-        val stats = StatisticsCalculator.countByTag(diaries)
         assertEquals(listOf("日常", "旅行"), stats.map { it.name })
         assertEquals(2, stats.first().count)
         assertEquals(1, stats.last().count)
+        assertEquals(1L, stats.first().id)
+        assertEquals("#8E6CFF", stats.first().color)
     }
 
     @Test
     fun `数量相同的标签按名称排序`() {
-        val diaries = listOf(
-            entry(id = 1, tags = listOf(TagEntity(2, "B"))),
-            entry(id = 2, tags = listOf(TagEntity(1, "A")))
-        )
-        assertEquals(listOf("A", "B"), StatisticsCalculator.countByTag(diaries).map { it.name })
+        val stats = StatisticsCalculator.sortTagCounts(listOf(tag(2, "B", 1), tag(1, "A", 1)))
+        assertEquals(listOf("A", "B"), stats.map { it.name })
     }
 
     @Test
     fun `没有标签时返回空列表`() {
-        assertTrue(StatisticsCalculator.countByTag(listOf(entry())).isEmpty())
+        assertTrue(StatisticsCalculator.sortTagCounts(emptyList()).isEmpty())
     }
 
     // ── computeWordStats ────────────────────────────────────
 
     @Test
-    fun `字数只算正文且不计空白与标题`() {
+    fun `字数不计空白`() {
+        // 标题不计入由 SQL 投影保证（DAO 只查 content 列），这里只验证正文的口径
         val stats = StatisticsCalculator.computeWordStats(
-            listOf(entry(title = "标题不计入", content = "一二三 四五\n六"))
+            listOf(content(text = "一二三 四五\n六"))
         )
         assertEquals(6, stats.totalChars)
         assertEquals(6, stats.longestChars)
@@ -114,18 +112,19 @@ class StatisticsCalculatorTest {
 
     @Test
     fun `全角空格也不计入字数`() {
-        val stats = StatisticsCalculator.computeWordStats(listOf(entry(content = "一\u3000二")))
+        val stats = StatisticsCalculator.computeWordStats(listOf(content(text = "一\u3000二")))
         assertEquals(2, stats.totalChars)
     }
 
     @Test
     fun `平均字数向下取整`() {
         val stats = StatisticsCalculator.computeWordStats(
-            listOf(entry(id = 1, content = "abc"), entry(id = 2, content = "de"))
+            listOf(content(date = "2026-01-02", text = "abc"), content(date = "2026-01-03", text = "de"))
         )
         assertEquals(5, stats.totalChars)
         assertEquals(2, stats.averageChars)
         assertEquals(3, stats.longestChars)
+        assertEquals("2026-01-02", stats.longestDate)
     }
 
     @Test
@@ -142,12 +141,10 @@ class StatisticsCalculatorTest {
 
     @Test
     fun `今天写了就往前连着数`() {
-        val diaries = listOf(
-            entry(id = 1, date = "2026-12-11"),
-            entry(id = 2, date = "2026-12-12"),
-            entry(id = 3, date = "2026-12-13")
+        val streak = StatisticsCalculator.computeStreak(
+            listOf("2026-12-11", "2026-12-12", "2026-12-13"),
+            today
         )
-        val streak = StatisticsCalculator.computeStreak(diaries, today)
         assertEquals(3, streak.writingDays)
         assertEquals(3, streak.currentStreak)
         assertEquals(3, streak.longestStreak)
@@ -156,34 +153,31 @@ class StatisticsCalculatorTest {
 
     @Test
     fun `今天没写但昨天写了连续不算断`() {
-        val diaries = listOf(entry(id = 1, date = "2026-12-11"), entry(id = 2, date = "2026-12-12"))
-        assertEquals(2, StatisticsCalculator.computeStreak(diaries, today).currentStreak)
+        val streak = StatisticsCalculator.computeStreak(listOf("2026-12-11", "2026-12-12"), today)
+        assertEquals(2, streak.currentStreak)
     }
 
     @Test
     fun `昨天也没写时当前连续为 0`() {
-        val diaries = listOf(entry(id = 1, date = "2026-12-10"), entry(id = 2, date = "2026-12-11"))
-        val streak = StatisticsCalculator.computeStreak(diaries, today)
+        val streak = StatisticsCalculator.computeStreak(listOf("2026-12-10", "2026-12-11"), today)
         assertEquals(0, streak.currentStreak)
         assertEquals(2, streak.longestStreak)
     }
 
     @Test
     fun `同一天多篇只算一个写作日`() {
-        val diaries = listOf(entry(id = 1, date = "2026-12-13"), entry(id = 2, date = "2026-12-13"))
-        val streak = StatisticsCalculator.computeStreak(diaries, today)
+        // SQL 已 DISTINCT，这里再喂重复日期，确认 Kotlin 侧仍然去重
+        val streak = StatisticsCalculator.computeStreak(listOf("2026-12-13", "2026-12-13"), today)
         assertEquals(1, streak.writingDays)
         assertEquals(1, streak.currentStreak)
     }
 
     @Test
     fun `未来日期不参与连续计算`() {
-        val diaries = listOf(
-            entry(id = 1, date = "2026-12-12"),
-            entry(id = 2, date = "2026-12-14"),
-            entry(id = 3, date = "2026-12-15")
+        val streak = StatisticsCalculator.computeStreak(
+            listOf("2026-12-12", "2026-12-14", "2026-12-15"),
+            today
         )
-        val streak = StatisticsCalculator.computeStreak(diaries, today)
         assertEquals(1, streak.writingDays)
         assertEquals(1, streak.currentStreak)
         assertEquals(1, streak.longestStreak)
@@ -191,14 +185,10 @@ class StatisticsCalculatorTest {
 
     @Test
     fun `最长连续取历史中最长的一段并可跨年`() {
-        val diaries = listOf(
-            entry(id = 1, date = "2025-12-30"),
-            entry(id = 2, date = "2025-12-31"),
-            entry(id = 3, date = "2026-01-01"),
-            entry(id = 4, date = "2026-01-02"),
-            entry(id = 5, date = "2026-01-10")
+        val streak = StatisticsCalculator.computeStreak(
+            listOf("2025-12-30", "2025-12-31", "2026-01-01", "2026-01-02", "2026-01-10"),
+            today
         )
-        val streak = StatisticsCalculator.computeStreak(diaries, today)
         assertEquals(5, streak.writingDays)
         assertEquals(4, streak.longestStreak)
         assertEquals("2026-01-02", streak.longestStreakEnd)
@@ -207,17 +197,17 @@ class StatisticsCalculatorTest {
 
     @Test
     fun `非法日期不参与统计`() {
-        val diaries = listOf(entry(id = 1, date = "not-a-date"), entry(id = 2, date = "2026-12-13"))
-        assertEquals(1, StatisticsCalculator.computeStreak(diaries, today).writingDays)
+        val streak = StatisticsCalculator.computeStreak(listOf("not-a-date", "2026-12-13"), today)
+        assertEquals(1, streak.writingDays)
     }
 
-    // ── availableYears / countsForYear ──────────────────────
+    // ── availableYears / toDailyCounts ──────────────────────
 
     @Test
     fun `可选年份包含数据年份与当前年份并从新到旧`() {
-        val diaries = listOf(entry(id = 1, date = "2024-05-01"), entry(id = 2, date = "2026-01-02"))
-        assertEquals(listOf(2026, 2024), StatisticsCalculator.availableYears(diaries, currentYear = 2026))
-        assertEquals(listOf(2026, 2025, 2024), StatisticsCalculator.availableYears(diaries, currentYear = 2025))
+        val dates = listOf("2024-05-01", "2026-01-02")
+        assertEquals(listOf(2026, 2024), StatisticsCalculator.availableYears(dates, currentYear = 2026))
+        assertEquals(listOf(2026, 2025, 2024), StatisticsCalculator.availableYears(dates, currentYear = 2025))
     }
 
     @Test
@@ -226,18 +216,12 @@ class StatisticsCalculatorTest {
     }
 
     @Test
-    fun `热力图只统计所选年份并按天计数`() {
-        val diaries = listOf(
-            entry(id = 1, date = "2026-01-02"),
-            entry(id = 2, date = "2026-01-02"),
-            entry(id = 3, date = "2026-01-03"),
-            entry(id = 4, date = "2025-12-31")
-        )
+    fun `热力图按天计数`() {
+        val rows = listOf(day("2026-01-02", 2), day("2026-01-03", 1))
         assertEquals(
             mapOf("2026-01-02" to 2, "2026-01-03" to 1),
-            StatisticsCalculator.countsForYear(diaries, 2026)
+            StatisticsCalculator.toDailyCounts(rows)
         )
-        assertEquals(mapOf("2025-12-31" to 1), StatisticsCalculator.countsForYear(diaries, 2025))
-        assertTrue(StatisticsCalculator.countsForYear(diaries, 2024).isEmpty())
+        assertTrue(StatisticsCalculator.toDailyCounts(emptyList()).isEmpty())
     }
 }
