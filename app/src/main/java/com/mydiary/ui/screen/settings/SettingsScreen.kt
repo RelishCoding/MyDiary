@@ -44,6 +44,7 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -101,6 +102,10 @@ fun SettingsScreen(
     val screenSecure by viewModel.screenSecure.collectAsStateWithLifecycle()
     val exportResult by exportViewModel.exportResult.collectAsStateWithLifecycle()
     val importResult by importViewModel.importResult.collectAsStateWithLifecycle()
+    val exportProgress by exportViewModel.progress.collectAsStateWithLifecycle()
+    val importProgress by importViewModel.progress.collectAsStateWithLifecycle()
+    // 导出/导入进行中：入口全部禁用，避免任务叠加
+    val isBusy = exportProgress != null || importProgress != null
 
     var showSetPinDialog by remember { mutableStateOf(false) }
     var showRemovePinDialog by remember { mutableStateOf(false) }
@@ -178,6 +183,10 @@ fun SettingsScreen(
                 Toast.makeText(context, (exportResult as ExportResult.Error).message, Toast.LENGTH_LONG).show()
                 exportViewModel.clearResult()
             }
+            is ExportResult.Cancelled -> {
+                Toast.makeText(context, "已取消导出", Toast.LENGTH_SHORT).show()
+                exportViewModel.clearResult()
+            }
             else -> {}
         }
     }
@@ -192,6 +201,11 @@ fun SettingsScreen(
             }
             is ImportResult.Error -> {
                 Toast.makeText(context, (importResult as ImportResult.Error).message, Toast.LENGTH_LONG).show()
+                importViewModel.clearResult()
+            }
+            is ImportResult.Cancelled -> {
+                // 取消发生在写库事务内，已整体回滚
+                Toast.makeText(context, "已取消导入，未写入任何日记", Toast.LENGTH_SHORT).show()
                 importViewModel.clearResult()
             }
             else -> {}
@@ -370,6 +384,7 @@ fun SettingsScreen(
                 icon = Icons.Default.Code,
                 title = "从 JSON 备份恢复日记",
                 subtitle = "选择本 APP 导出的 JSON 备份文件，恢复到当前设备",
+                enabled = !isBusy,
                 onClick = {
                     importBackupLauncher.launch(
                         arrayOf("application/json", "text/plain")
@@ -442,6 +457,7 @@ fun SettingsScreen(
                 icon = Icons.Default.Description,
                 title = "导出为 TXT",
                 subtitle = "纯文本格式，通用性强",
+                enabled = !isBusy,
                 onClick = {
                     txtExportLauncher.launch(
                         exportViewModel.generateFileName(ExportFormat.TXT)
@@ -453,6 +469,7 @@ fun SettingsScreen(
                 icon = Icons.Default.Description,
                 title = "导出为 Word",
                 subtitle = "可编辑，适合二次排版（.doc）",
+                enabled = !isBusy,
                 onClick = {
                     wordExportLauncher.launch(
                         exportViewModel.generateFileName(ExportFormat.WORD)
@@ -464,6 +481,7 @@ fun SettingsScreen(
                 icon = Icons.Default.Description,
                 title = "导出为 PDF",
                 subtitle = "排版固定，适合分享和打印",
+                enabled = !isBusy,
                 onClick = {
                     pdfExportLauncher.launch(
                         exportViewModel.generateFileName(ExportFormat.PDF)
@@ -475,6 +493,7 @@ fun SettingsScreen(
                 icon = Icons.Default.Code,
                 title = "导出为 JSON",
                 subtitle = "保留所有结构和标签信息",
+                enabled = !isBusy,
                 onClick = {
                     jsonExportLauncher.launch(
                         exportViewModel.generateFileName(ExportFormat.JSON)
@@ -486,6 +505,7 @@ fun SettingsScreen(
                 icon = Icons.Default.Code,
                 title = "导出为 Markdown",
                 subtitle = "适合开发者和技术写作",
+                enabled = !isBusy,
                 onClick = {
                     markdownExportLauncher.launch(
                         exportViewModel.generateFileName(ExportFormat.MARKDOWN)
@@ -661,6 +681,26 @@ fun SettingsScreen(
         )
     }
 
+    // 导出/导入进度弹窗：不能点外部或返回键关掉，只能显式取消，避免误以为任务已停
+    exportProgress?.let { progress ->
+        ProgressDialog(
+            title = "正在导出",
+            stage = progress.stage,
+            done = progress.done,
+            total = progress.total,
+            onCancel = { exportViewModel.cancelExport() }
+        )
+    }
+    importProgress?.let { progress ->
+        ProgressDialog(
+            title = "正在导入",
+            stage = progress.stage,
+            done = progress.done,
+            total = progress.total,
+            onCancel = { importViewModel.cancelImport() }
+        )
+    }
+
     // 导出起始日期选择
     if (showFromDatePicker) {
         val datePickerState = rememberDatePickerState()
@@ -734,11 +774,50 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
+private fun ProgressDialog(
+    title: String,
+    stage: String,
+    done: Int,
+    total: Int,
+    onCancel: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = { /* 只能通过「取消」按钮结束，防止误触后以为任务停了 */ },
+        title = { Text(title) },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(text = stage, style = MaterialTheme.typography.bodyMedium)
+                Spacer(modifier = Modifier.height(12.dp))
+                if (total > 0) {
+                    LinearProgressIndicator(
+                        progress = { done.toFloat() / total },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "$done / $total",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    // 读取/解析阶段还不知道总量，用不确定进度条
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onCancel) { Text("取消") }
+        }
+    )
+}
+
+@Composable
 private fun SettingsCard(
     icon: ImageVector,
     title: String,
     subtitle: String,
     onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
     trailing: @Composable (() -> Unit)? = null
 ) {
     Card(
@@ -746,7 +825,8 @@ private fun SettingsCard(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant
         ),
-        onClick = onClick ?: {}
+        onClick = onClick ?: {},
+        enabled = enabled
     ) {
         Row(
             modifier = Modifier

@@ -9,7 +9,9 @@ import com.mydiary.util.ExportFormat
 import com.mydiary.util.ExportUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,8 +22,16 @@ import javax.inject.Inject
 sealed class ExportResult {
     data class Success(val message: String) : ExportResult()
     data class Error(val message: String) : ExportResult()
+    data object Cancelled : ExportResult()
     data object Idle : ExportResult()
 }
+
+/** 导出进度；null 表示当前没有导出任务。total 为 0 时界面显示不确定进度条 */
+data class ExportProgress(
+    val stage: String,
+    val done: Int = 0,
+    val total: Int = 0
+)
 
 @HiltViewModel
 class ExportViewModel @Inject constructor(
@@ -31,6 +41,9 @@ class ExportViewModel @Inject constructor(
 
     private val _exportResult = MutableStateFlow<ExportResult>(ExportResult.Idle)
     val exportResult: StateFlow<ExportResult> = _exportResult.asStateFlow()
+
+    private val _progress = MutableStateFlow<ExportProgress?>(null)
+    val progress: StateFlow<ExportProgress?> = _progress.asStateFlow()
 
     // 导出日期范围（null 表示不限）
     private val _fromDate = MutableStateFlow<String?>(null)
@@ -42,6 +55,9 @@ class ExportViewModel @Inject constructor(
     // 缓存全部日记，用于生成文件名时推断起止日期
     private val _allDiaries = MutableStateFlow<List<com.mydiary.data.db.DiaryWithTags>>(emptyList())
     val allDiaries: StateFlow<List<com.mydiary.data.db.DiaryWithTags>> = _allDiaries.asStateFlow()
+
+    private var exportJob: Job? = null
+    private var lastProgressAt = 0L
 
     init {
         refreshDiaries()
@@ -69,8 +85,12 @@ class ExportViewModel @Inject constructor(
     }
 
     fun export(uri: Uri, format: ExportFormat) {
-        viewModelScope.launch {
+        // 已有任务在跑时忽略重复触发（连点、SAF 回调重复都会走到这里）
+        if (exportJob?.isActive == true) return
+
+        exportJob = viewModelScope.launch {
             try {
+                publishProgress("正在读取日记", 0, 0, force = true)
                 val from = _fromDate.value
                 val to = _toDate.value
                 val diaries = if (from == null && to == null) {
@@ -80,37 +100,44 @@ class ExportViewModel @Inject constructor(
                     val toStr = to ?: "9999-12-31"
                     repository.getDiariesByDateRange(fromStr, toStr)
                 }
+
+                publishProgress("正在生成文档", 0, diaries.size, force = true)
                 withContext(Dispatchers.IO) {
-                    when (format) {
-                        ExportFormat.TXT -> {
-                            val content = ExportUtils.exportToTxt(diaries)
-                            ExportUtils.writeToUri(context, uri, content)
-                        }
-                        ExportFormat.WORD -> {
-                            val content = ExportUtils.exportToWord(diaries)
-                            ExportUtils.writeToUri(context, uri, content)
-                        }
-                        ExportFormat.PDF -> {
-                            ExportUtils.exportToPdf(diaries, context, uri)
-                        }
-                        ExportFormat.JSON -> {
-                            val content = ExportUtils.exportToJson(diaries)
-                            ExportUtils.writeToUri(context, uri, content)
-                        }
-                        ExportFormat.MARKDOWN -> {
-                            val content = ExportUtils.exportToMarkdown(diaries)
-                            ExportUtils.writeToUri(context, uri, content)
-                        }
+                    ExportUtils.exportToUri(context, uri, format, diaries) { done, total ->
+                        publishProgress("正在生成文档", done, total)
                     }
                 }
                 _exportResult.value = ExportResult.Success("成功导出 ${diaries.size} 篇日记")
+            } catch (e: CancellationException) {
+                // 取消要单独接住：它继承自 Exception，被下面的兜底分支吞掉后会误报成导出失败
+                _exportResult.value = ExportResult.Cancelled
+                throw e
             } catch (e: Exception) {
                 _exportResult.value = ExportResult.Error("导出失败: ${e.message}")
+            } finally {
+                _progress.value = null
+                lastProgressAt = 0L
             }
         }
     }
 
+    fun cancelExport() {
+        exportJob?.cancel()
+    }
+
     fun clearResult() {
         _exportResult.value = ExportResult.Idle
+    }
+
+    private fun publishProgress(stage: String, done: Int, total: Int, force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        // 进度回调每篇触发一次，节流到约 10 次/秒，避免频繁重组反过来拖慢导出
+        if (!force && done < total && now - lastProgressAt < PROGRESS_INTERVAL_MS) return
+        lastProgressAt = now
+        _progress.value = ExportProgress(stage, done, total)
+    }
+
+    private companion object {
+        const val PROGRESS_INTERVAL_MS = 100L
     }
 }
