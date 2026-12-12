@@ -33,8 +33,9 @@ class DiaryRepository(
     suspend fun getDiaryById(id: Long): DiaryWithTags? =
         diaryDao.getDiaryWithTagsById(id)
 
-    fun searchDiaries(keyword: String): Flow<List<DiaryWithTags>> =
-        diaryDao.searchDiaries(keyword)
+    /** 关键词搜索。[limit] 是结果上限，`LIKE '%kw%'` 全表扫描后不要把命中项全读进内存 */
+    fun searchDiaries(keyword: String, limit: Int): Flow<List<DiaryWithTags>> =
+        diaryDao.searchDiaries(keyword, limit)
 
     fun getDiariesByTag(tagId: Long): Flow<List<DiaryWithTags>> =
         diaryDao.getDiariesByTag(tagId)

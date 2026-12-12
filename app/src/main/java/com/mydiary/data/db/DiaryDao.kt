@@ -58,6 +58,10 @@ interface DiaryDao {
     @Query("SELECT DISTINCT date FROM diaries WHERE isDeleted = 0")
     fun getAllDates(): Flow<List<String>>
 
+    /**
+     * 关键词搜索。`LIKE '%kw%'` 用不上索引，是全表扫描，所以调用方必须传 [limit]：
+     * 不设上限的话，命中的实体（连同各自的标签关联）会全部读进内存。
+     */
     @Transaction
     @Query("""
         SELECT * FROM diaries
@@ -65,8 +69,9 @@ interface DiaryDao {
            OR content LIKE '%' || :keyword || '%')
           AND isDeleted = 0
         ORDER BY date DESC, updatedAt DESC
+        LIMIT :limit
     """)
-    fun searchDiaries(keyword: String): Flow<List<DiaryWithTags>>
+    fun searchDiaries(keyword: String, limit: Int): Flow<List<DiaryWithTags>>
 
     @Transaction
     @Query("""
