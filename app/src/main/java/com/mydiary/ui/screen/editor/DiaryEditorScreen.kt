@@ -1,5 +1,6 @@
 package com.mydiary.ui.screen.editor
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,9 +77,19 @@ fun DiaryEditorScreen(
     val allTags by viewModel.allTags.collectAsStateWithLifecycle()
     var showDatePicker by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showExitDialog by remember { mutableStateOf(false) }
     var showFullscreenEditor by remember { mutableStateOf(false) }
     val pageScrollState = rememberScrollState()
     val density = androidx.compose.ui.platform.LocalDensity.current
+
+    // 有未保存改动时，返回键与左上角按钮都要先确认，避免写了半天直接丢掉
+    val requestBack = {
+        if (state.isDirty) showExitDialog = true else onBack()
+    }
+    // 全屏编辑自己会处理返回键，此时不要抢
+    BackHandler(enabled = state.isDirty && !showFullscreenEditor) {
+        showExitDialog = true
+    }
 
     // When content changes (user typing), scroll the page so the content text field
     // area stays visible and centered as much as possible within the viewport.
@@ -97,9 +108,9 @@ fun DiaryEditorScreen(
         }
     }
 
-    // Navigate back when saved or deleted
-    LaunchedEffect(state.isSaved, state.isDeleted) {
-        if (state.isSaved || state.isDeleted) {
+    // Navigate back when saved, deleted or discarded
+    LaunchedEffect(state.isSaved, state.isDeleted, state.isDiscarded) {
+        if (state.isSaved || state.isDeleted || state.isDiscarded) {
             onBack()
         }
     }
@@ -111,7 +122,7 @@ fun DiaryEditorScreen(
                     Text(if (state.id > 0) "编辑日记" else "写日记")
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = requestBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
                 },
@@ -146,6 +157,34 @@ fun DiaryEditorScreen(
                 .verticalScroll(pageScrollState)
                 .padding(16.dp)
         ) {
+            // 草稿恢复提示
+            if (state.draftRestored) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "已恢复上次未保存的草稿",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { viewModel.discardRestoredDraft() }) {
+                            Text("丢弃")
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+
             // Date selector
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -339,6 +378,34 @@ fun DiaryEditorScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteDialog = false }) { Text("取消") }
+            }
+        )
+    }
+
+    // Unsaved changes confirmation
+    if (showExitDialog) {
+        val canSave = state.title.isNotBlank() || state.content.isNotBlank()
+        AlertDialog(
+            onDismissRequest = { showExitDialog = false },
+            title = { Text("有未保存的修改") },
+            text = { Text("这篇日记还有未保存的内容，直接退出将会丢失。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showExitDialog = false
+                        viewModel.save()
+                    },
+                    enabled = canSave
+                ) { Text("保存") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        showExitDialog = false
+                        viewModel.discardChanges()
+                    }) { Text("放弃", color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { showExitDialog = false }) { Text("取消") }
+                }
             }
         )
     }

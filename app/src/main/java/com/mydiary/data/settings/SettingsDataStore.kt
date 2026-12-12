@@ -26,6 +26,13 @@ class SettingsDataStore(private val context: Context) {
         private val THEME_COLOR = stringPreferencesKey("theme_color")
         private val AUTO_LOCK_DELAY_SECONDS = intPreferencesKey("auto_lock_delay_seconds")
         private val SCREEN_SECURE = booleanPreferencesKey("screen_secure")
+
+        /**
+         * 草稿按日记分槽：已有日记用 draft_<id>，新建日记统一用 draft_new。
+         * 存的是编辑器快照的 JSON 字符串，保存 / 放弃 / 删除时清除。
+         */
+        private fun draftKey(diaryId: Long) =
+            stringPreferencesKey(if (diaryId > 0) "draft_$diaryId" else "draft_new")
     }
 
     val pinHash: Flow<String?> = context.dataStore.data.map { it[PIN_HASH] }
@@ -87,6 +94,18 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setScreenSecure(enabled: Boolean) {
         context.dataStore.edit { prefs -> prefs[SCREEN_SECURE] = enabled }
+    }
+
+    // ── 编辑器草稿 ───────────────────────────────────────────
+
+    suspend fun getDraft(diaryId: Long): String? = context.dataStore.data.first()[draftKey(diaryId)]
+
+    suspend fun setDraft(diaryId: Long, json: String) {
+        context.dataStore.edit { prefs -> prefs[draftKey(diaryId)] = json }
+    }
+
+    suspend fun clearDraft(diaryId: Long) {
+        context.dataStore.edit { prefs -> prefs.remove(draftKey(diaryId)) }
     }
 
     // ── 主题模式 ─────────────────────────────────────────────
