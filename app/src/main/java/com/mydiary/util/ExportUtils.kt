@@ -19,6 +19,12 @@ import java.io.Writer
 
 object ExportUtils {
 
+    /**
+     * Word 日期标题的默认强调色，即默认紫色主题的 primary。
+     * 调用方（[exportToUri]）通常会传入当前主题的强调色，这里只是未指定时的兜底。
+     */
+    internal const val DEFAULT_ACCENT_HEX = "#6B4EFF"
+
     // 与 Android 无关的纯逻辑（标题、元信息行、HTML 转义、各文本格式的写出）用 internal 而不是 private，
     // 这样 app/src/test 里的纯 JVM 单测可以直接覆盖它们。
 
@@ -59,13 +65,14 @@ object ExportUtils {
         uri: Uri,
         format: ExportFormat,
         diaries: List<DiaryWithTags>,
+        accentColor: String = DEFAULT_ACCENT_HEX,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }
     ) {
         when (format) {
             ExportFormat.PDF -> writePdf(context, uri, diaries, onProgress)
             ExportFormat.JSON -> writeTextToUri(context, uri) { writeJson(it, diaries, onProgress) }
             ExportFormat.TXT -> writeTextToUri(context, uri) { writeTxt(it, diaries, onProgress) }
-            ExportFormat.WORD -> writeTextToUri(context, uri) { writeWord(it, diaries, onProgress) }
+            ExportFormat.WORD -> writeTextToUri(context, uri) { writeWord(it, diaries, accentColor, onProgress) }
             ExportFormat.MARKDOWN -> writeTextToUri(context, uri) { writeMarkdown(it, diaries, onProgress) }
         }
     }
@@ -124,10 +131,14 @@ object ExportUtils {
      *
      * 内容是 HTML 而非 OOXML，所以必须存成 .doc：Word 打开 .doc 时会按「Word HTML」识别，
      * 而 .docx 是 OOXML 容器，内容对不上会弹「文件格式与扩展名不匹配」。
+     *
+     * [accentColor] 是日期标题（h2）的颜色，由调用方从当前主题配色换算成 `#RRGGBB` 传入；
+     * 调用方保证格式合法，这里不再校验。
      */
     internal suspend fun writeWord(
         writer: Writer,
         diaries: List<DiaryWithTags>,
+        accentColor: String = DEFAULT_ACCENT_HEX,
         onProgress: (Int, Int) -> Unit
     ) {
         writer.write("<html xmlns:o=\"urn:schemas-microsoft-com:office:office\" ")
@@ -136,7 +147,7 @@ object ExportUtils {
         writer.write("<head><meta charset=\"UTF-8\"><style>")
         writer.write("body { font-family: '宋体', SimSun, serif; font-size: 12pt; line-height: 1.6; }")
         writer.write("h1 { text-align: center; font-size: 22pt; }")
-        writer.write("h2 { font-size: 14pt; color: #6B4EFF; }")
+        writer.write("h2 { font-size: 14pt; color: $accentColor; }")
         writer.write("h3 { font-size: 13pt; }")
         writer.write(".meta { color: #666; font-size: 10pt; margin: 4px 0; }")
         writer.write(".content { margin: 8px 0; }")

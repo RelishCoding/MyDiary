@@ -4,6 +4,8 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import java.util.Locale
 
 /**
  * 主题配色选项
@@ -12,7 +14,12 @@ enum class ThemeColor(val value: String, val label: String) {
     PURPLE("purple", "紫色"),
     BLUE("blue", "蓝色"),
     GREEN("green", "绿色"),
-    ORANGE("orange", "橙色")
+    ORANGE("orange", "橙色");
+
+    companion object {
+        /** 按持久化的 value 还原；未知值退回默认紫色 */
+        fun fromValue(value: String): ThemeColor = entries.firstOrNull { it.value == value } ?: PURPLE
+    }
 }
 
 /**
@@ -235,3 +242,16 @@ val tagColors = listOf(
     Color(0xFF7E57C2),
     Color(0xFF26A69A)
 )
+
+/**
+ * 导出文档里日期标题用的强调色，格式 `#RRGGBB`。
+ *
+ * 文档是白底，所以固定取亮色方案的 primary，暗色模式下导出的文档也保持可读。
+ * 默认紫色主题的值与此前写死的 `#6B4EFF` 一致。
+ */
+fun exportAccentHex(themeColor: ThemeColor): String {
+    val scheme = appColorSchemes[themeColor] ?: appColorSchemes[ThemeColor.PURPLE]!!
+    val rgb = scheme.lightColors.primary.toArgb() and 0xFFFFFF
+    // 用 Locale.ROOT，避免个别 locale 把十六进制数字本地化成非 ASCII 数字
+    return String.format(Locale.ROOT, "#%06X", rgb)
+}

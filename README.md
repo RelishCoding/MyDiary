@@ -19,7 +19,7 @@
 - **主题切换**：支持跟随系统 / 亮色模式 / 暗色模式，多款主题配色可选
 - **未保存提醒**：编辑页有改动时点返回（或按系统返回键）会弹「保存 / 放弃 / 取消」，不会误丢内容
 - **草稿自动保存**：停止输入 0.8 秒后把当前内容写入本地草稿；进程被杀或意外退出后重新打开同一篇日记会自动恢复，并提示「已恢复上次未保存的草稿」可一键丢弃
-- **多格式导出**：支持导出为 TXT、Word、PDF、JSON、Markdown 五种格式，可自定义导出日期范围；导出过程有进度条并可中途取消
+- **多格式导出**：支持导出为 TXT、Word、PDF、JSON、Markdown 五种格式，可自定义导出日期范围；导出过程有进度条并可中途取消；Word 的日期标题色跟随当前主题配色
 - **备份导入**：从本 APP 导出的 JSON 备份文件恢复日记，自动去重（完全重复的日记跳过），缺失标签自动创建；导入过程有进度条并可中途取消（取消即整体回滚）
 
 ## 技术栈
@@ -74,13 +74,13 @@ View (Compose)  →  ViewModel  →  Repository  →  Room (SQLite)
 .\gradlew.bat :app:testDebugUnitTest --console=plain
 ```
 
-当前只覆盖纯函数逻辑，共 81 条用例：
+当前只覆盖纯函数逻辑，共 83 条用例：
 
 | 测试类 | 覆盖内容 |
 | --- | --- |
 | `DateUtilsTest` | 日期格式化、星期换算、月历网格补齐 |
 | `ImportUtilsTest` | 备份解析：新版 / 旧版格式、版本校验、字段缺省、日期归一化、标签空名与默认色 |
-| `ExportUtilsTest` | 文件名、文档标题、元信息行、HTML 转义、TXT / Word / Markdown / JSON 输出结构、进度回调、取消、导出再导入的往返 |
+| `ExportUtilsTest` | 文件名、文档标题、元信息行、HTML 转义、TXT / Word / Markdown / JSON 输出结构、Word 强调色、进度回调、取消、导出再导入的往返 |
 | `SecurityUtilsTest` | PIN 哈希格式与盐随机、校验、旧版 SHA-256 兼容、损坏的存储值 |
 | `HighlightedTextTest` | 搜索片段截取与前后省略号 |
 | `StatisticsCalculatorTest` | 心情 / 天气与标签分布的排序、字数口径、连续写作、热力图计数转换 |
@@ -187,7 +187,7 @@ app/src/main/java/com/mydiary/
 └── util/
     ├── Constants.kt          # 常量定义
     ├── DateUtils.kt          # 日期格式化工具
-    ├── ExportUtils.kt        # 五种格式导出实现（TXT/Word/PDF/JSON/Markdown），统一入口 + 流式写 + 进度回调，JSON 带 schemaVersion
+    ├── ExportUtils.kt        # 五种格式导出实现（TXT/Word/PDF/JSON/Markdown），统一入口 + 流式写 + 进度回调，JSON 带 schemaVersion，Word 标题色跟随主题
     ├── ImportUtils.kt        # JSON 备份解析与校验（新版带版本结构 + 旧版纯数组兼容）
     ├── PinLockout.kt         # PIN 连续错误的冷却策略（阈值、递增时长）
     └── SecurityUtils.kt      # PIN 码哈希（PBKDF2）与验证，兼容旧版 SHA-256

@@ -8,6 +8,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mydiary.BuildConfig
 
 /**
  * 「关于」分组：日记统计入口（P4-5 从 SettingsScreen.kt 拆出）。
@@ -40,7 +41,8 @@ fun AppInfoSection() {
         SettingsCard(
             icon = Icons.Default.Code,
             title = "版本",
-            subtitle = "1.0.0"
+            // 与 JSON 备份里写入的 appVersion 同源，改版本号只需动 build.gradle.kts（P4-6）
+            subtitle = BuildConfig.VERSION_NAME
         )
         SettingsCard(
             icon = Icons.Default.Info,

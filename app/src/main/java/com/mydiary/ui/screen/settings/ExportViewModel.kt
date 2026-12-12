@@ -5,6 +5,9 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mydiary.data.repository.DiaryRepository
+import com.mydiary.data.settings.SettingsDataStore
+import com.mydiary.ui.theme.ThemeColor
+import com.mydiary.ui.theme.exportAccentHex
 import com.mydiary.util.ExportFormat
 import com.mydiary.util.ExportUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -15,6 +18,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -36,7 +40,8 @@ data class ExportProgress(
 @HiltViewModel
 class ExportViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val repository: DiaryRepository
+    private val repository: DiaryRepository,
+    private val settingsDataStore: SettingsDataStore
 ) : ViewModel() {
 
     private val _exportResult = MutableStateFlow<ExportResult>(ExportResult.Idle)
@@ -102,8 +107,12 @@ class ExportViewModel @Inject constructor(
                 }
 
                 publishProgress("正在生成文档", 0, diaries.size, force = true)
+                // Word 的日期标题色跟随当前主题配色（P4-6）；只在导出开始时读一次，中途换主题不影响本次
+                val accentColor = exportAccentHex(
+                    ThemeColor.fromValue(settingsDataStore.themeColor.first())
+                )
                 withContext(Dispatchers.IO) {
-                    ExportUtils.exportToUri(context, uri, format, diaries) { done, total ->
+                    ExportUtils.exportToUri(context, uri, format, diaries, accentColor) { done, total ->
                         publishProgress("正在生成文档", done, total)
                     }
                 }

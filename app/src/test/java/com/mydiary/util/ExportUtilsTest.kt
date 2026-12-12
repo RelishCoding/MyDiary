@@ -170,6 +170,21 @@ class ExportUtilsTest {
         assertTrue(out.contains("第一行<br>第二行 &amp; 结尾"))
     }
 
+    @Test
+    fun `writeWord 日期标题色用传入的强调色`() {
+        val writer = StringWriter()
+        runBlocking { ExportUtils.writeWord(writer, listOf(entry()), "#1B6EF3") { _, _ -> } }
+        val out = writer.toString()
+        assertTrue(out.contains("h2 { font-size: 14pt; color: #1B6EF3; }"))
+        assertTrue(!out.contains("#6B4EFF"))
+    }
+
+    @Test
+    fun `writeWord 不传强调色时用默认紫色`() {
+        val out = renderWord(listOf(entry()))
+        assertTrue(out.contains("h2 { font-size: 14pt; color: ${ExportUtils.DEFAULT_ACCENT_HEX}; }"))
+    }
+
     // ── Markdown ───────────────────────────────────────────
 
     @Test

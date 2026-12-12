@@ -40,9 +40,7 @@ class SettingsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Lazily, ThemeMode.SYSTEM)
 
     val themeColor: StateFlow<ThemeColor> = settingsDataStore.themeColor
-        .map { colorStr ->
-            ThemeColor.entries.firstOrNull { it.value == colorStr } ?: ThemeColor.PURPLE
-        }
+        .map { colorStr -> ThemeColor.fromValue(colorStr) }
         .stateIn(viewModelScope, SharingStarted.Lazily, ThemeColor.PURPLE)
 
     private val _diaryCount = MutableStateFlow(0)
