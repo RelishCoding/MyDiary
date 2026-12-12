@@ -3,6 +3,7 @@ package com.mydiary.ui.screen.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mydiary.data.repository.DiaryRepository
+import com.mydiary.data.settings.AutoLockDelay
 import com.mydiary.data.settings.PinAuthResult
 import com.mydiary.data.settings.PinAuthenticator
 import com.mydiary.data.settings.SettingsDataStore
@@ -54,6 +55,13 @@ class SettingsViewModel @Inject constructor(
     val remainingLockSeconds: StateFlow<Int> = authenticator.remainingLockSeconds
         .stateIn(viewModelScope, SharingStarted.Lazily, 0)
 
+    val autoLockDelay: StateFlow<AutoLockDelay> = settingsDataStore.autoLockDelaySeconds
+        .map { AutoLockDelay.fromSeconds(it) }
+        .stateIn(viewModelScope, SharingStarted.Lazily, AutoLockDelay.ONE_MINUTE)
+
+    val screenSecure: StateFlow<Boolean> = settingsDataStore.screenSecure
+        .stateIn(viewModelScope, SharingStarted.Lazily, false)
+
     private val _exportMessage = MutableStateFlow<String?>(null)
     val exportMessage: StateFlow<String?> = _exportMessage.asStateFlow()
 
@@ -104,6 +112,18 @@ class SettingsViewModel @Inject constructor(
     fun setThemeColor(color: ThemeColor) {
         viewModelScope.launch {
             settingsDataStore.setThemeColor(color)
+        }
+    }
+
+    fun setAutoLockDelay(delay: AutoLockDelay) {
+        viewModelScope.launch {
+            settingsDataStore.setAutoLockDelaySeconds(delay.seconds)
+        }
+    }
+
+    fun setScreenSecure(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsDataStore.setScreenSecure(enabled)
         }
     }
 }

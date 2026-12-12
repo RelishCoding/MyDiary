@@ -3,6 +3,7 @@ package com.mydiary.data.settings
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -23,6 +24,8 @@ class SettingsDataStore(private val context: Context) {
         private val PIN_LOCKED_UNTIL = longPreferencesKey("pin_locked_until")
         private val THEME_MODE = stringPreferencesKey("theme_mode")
         private val THEME_COLOR = stringPreferencesKey("theme_color")
+        private val AUTO_LOCK_DELAY_SECONDS = intPreferencesKey("auto_lock_delay_seconds")
+        private val SCREEN_SECURE = booleanPreferencesKey("screen_secure")
     }
 
     val pinHash: Flow<String?> = context.dataStore.data.map { it[PIN_HASH] }
@@ -67,6 +70,25 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
+    // ── 自动上锁与防截图 ───────────────────────────────────
+
+    val autoLockDelaySeconds: Flow<Int> = context.dataStore.data.map {
+        it[AUTO_LOCK_DELAY_SECONDS] ?: AutoLockDelay.ONE_MINUTE.seconds
+    }
+
+    suspend fun getAutoLockDelaySeconds(): Int =
+        context.dataStore.data.first()[AUTO_LOCK_DELAY_SECONDS] ?: AutoLockDelay.ONE_MINUTE.seconds
+
+    suspend fun setAutoLockDelaySeconds(seconds: Int) {
+        context.dataStore.edit { prefs -> prefs[AUTO_LOCK_DELAY_SECONDS] = seconds }
+    }
+
+    val screenSecure: Flow<Boolean> = context.dataStore.data.map { it[SCREEN_SECURE] ?: false }
+
+    suspend fun setScreenSecure(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[SCREEN_SECURE] = enabled }
+    }
+
     // ── 主题模式 ─────────────────────────────────────────────
 
     val themeMode: Flow<String> = context.dataStore.data.map { it[THEME_MODE] ?: ThemeMode.SYSTEM.value }
@@ -92,4 +114,23 @@ enum class ThemeMode(val value: String, val label: String) {
     SYSTEM("system", "跟随系统"),
     LIGHT("light", "亮色模式"),
     DARK("dark", "暗色模式")
+}
+
+/**
+ * 退到后台超过 [seconds] 秒后重新上锁。
+ *
+ * 宽限期是为了不来回切换 App 时不必每次都输密码：切出去复制一段文字再回来，
+ * 离开时间通常只有几秒到几十秒，不会触发上锁；真正会触发的是「放下手机走开」。
+ * [NEVER] 表示只要进程没被系统回收就不重新上锁。
+ */
+enum class AutoLockDelay(val seconds: Int, val label: String) {
+    IMMEDIATE(0, "立即"),
+    ONE_MINUTE(60, "1 分钟"),
+    FIVE_MINUTES(300, "5 分钟"),
+    NEVER(-1, "从不");
+
+    companion object {
+        fun fromSeconds(seconds: Int): AutoLockDelay =
+            entries.firstOrNull { it.seconds == seconds } ?: ONE_MINUTE
+    }
 }

@@ -1,5 +1,6 @@
 package com.mydiary.ui.screen.lock
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,16 +29,44 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mydiary.data.settings.PinAuthResult
 import com.mydiary.util.Constants
 import kotlinx.coroutines.delay
 
+/**
+ * 锁屏。
+ *
+ * 必须以全屏 Dialog 的形式盖在导航内容之上，不能替换导航：替换会让 NavHost 重新
+ * setGraph，返回栈和编辑页 ViewModel 会被一起清掉，正在写的日记就丢了。
+ * 用 Dialog 还能盖住已经打开的对话框，并且默认继承宿主窗口的 FLAG_SECURE
+ * （SecureFlagPolicy.Inherit），防截图设置对锁屏同样生效。
+ */
 @Composable
 fun LockScreen(
     onUnlocked: () -> Unit,
     viewModel: LockViewModel = hiltViewModel()
+) {
+    Dialog(
+        onDismissRequest = {},
+        properties = DialogProperties(
+            // 返回键必须被吞掉，否则会穿透到底下的导航栈
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false
+        )
+    ) {
+        LockScreenContent(onUnlocked = onUnlocked, viewModel = viewModel)
+    }
+}
+
+@Composable
+private fun LockScreenContent(
+    onUnlocked: () -> Unit,
+    viewModel: LockViewModel
 ) {
     var pin by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -64,7 +93,10 @@ fun LockScreen(
     }
 
     Box(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            // Dialog 窗口背景是透明的，必须自己铺一层不透明底色，否则会透出下面的日记
+            .background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.Center
     ) {
         Column(

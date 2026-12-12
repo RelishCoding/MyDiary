@@ -14,6 +14,8 @@
 - **天气记录**：每条日记可选择天气 emoji
 - **日记统计**：查看日记总数，支持按日期范围筛选，统计各心情分布（进度条可视化）
 - **密码锁**：4 位数字密码保护应用隐私，密码用 PBKDF2（随机盐 + 12 万次迭代）哈希存储；连续输错 5 次进入冷却（30 秒起逐次翻倍，封顶 5 分钟）
+- **自动上锁**：退到后台超过宽限期（默认 1 分钟，可选 立即 / 1 分钟 / 5 分钟 / 从不）后重新上锁；宽限期内切回应用无需重新输密码，避免在多个 App 之间来回切换时频繁解锁
+- **防截图**：可选开启，禁止截屏并避免任务概览图泄露日记内容
 - **主题切换**：支持跟随系统 / 亮色模式 / 暗色模式，多款主题配色可选
 - **多格式导出**：支持导出为 TXT、Word、PDF、JSON、Markdown 五种格式，可自定义导出日期范围
 - **备份导入**：从本 APP 导出的 JSON 备份文件恢复日记，自动去重（完全重复的日记跳过），缺失标签自动创建
@@ -69,6 +71,7 @@ View (Compose)  →  ViewModel  →  Repository  →  Room (SQLite)
 - **日记数据**：SQLite 数据库 (`mydiary.db`)
 - **密码哈希 / 主题设置**：DataStore 偏好文件。PIN 以 `PBKDF2-HMAC-SHA256` + 16 字节随机盐哈希存储（格式 `pbkdf2$<算法>$<迭代次数>$<盐>$<哈希>`）；旧版无盐 SHA-256 会在验证通过后自动升级为新格式
 - **PIN 失败计数与冷却截止时间**：同样存在 DataStore，杀进程重开不会重置
+- **自动上锁宽限期 / 防截图开关**：存在 DataStore；上锁判断用时间戳比对（记录退到后台的时刻），不依赖计时器
 - **无任何网络请求**：应用不包含任何联网代码
 
 > ⚠️ 卸载应用会删除所有数据，请定期使用「导出」功能备份。
@@ -117,7 +120,7 @@ View (Compose)  →  ViewModel  →  Repository  →  Room (SQLite)
 
 ```
 app/src/main/java/com/mydiary/
-├── MainActivity.kt           # 入口 Activity（含密码锁判断逻辑）
+├── MainActivity.kt           # 入口 Activity（自动上锁生命周期监听、锁屏叠层、防截图窗口标记）
 ├── MyDiaryApp.kt             # Application 类 (Hilt)
 ├── data/
 │   ├── db/                   # Room: Entity, DAO, Database, Migrations, DiaryWithTags
@@ -136,7 +139,7 @@ app/src/main/java/com/mydiary/
 │       ├── tags/             # 标签列表 + 标签下的日记列表
 │       ├── statistics/       # 日记统计（总数、心情分布、日期范围筛选）
 │       ├── settings/         # 设置（主题、密码、导出、导入）
-│       └── lock/             # 密码锁界面
+│       └── lock/             # 密码锁界面（全屏 Dialog 叠在导航之上，保留编辑中的草稿）
 └── util/
     ├── Constants.kt          # 常量定义
     ├── DateUtils.kt          # 日期格式化工具

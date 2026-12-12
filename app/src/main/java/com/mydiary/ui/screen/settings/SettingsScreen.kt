@@ -33,6 +33,8 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -70,6 +72,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mydiary.data.settings.AutoLockDelay
 import com.mydiary.data.settings.PinAuthResult
 import com.mydiary.data.settings.ThemeMode
 import com.mydiary.util.Constants
@@ -94,11 +97,14 @@ fun SettingsScreen(
     val diaryCount by viewModel.diaryCount.collectAsStateWithLifecycle()
     val trashCount by viewModel.trashCount.collectAsStateWithLifecycle()
     val remainingLockSeconds by viewModel.remainingLockSeconds.collectAsStateWithLifecycle()
+    val autoLockDelay by viewModel.autoLockDelay.collectAsStateWithLifecycle()
+    val screenSecure by viewModel.screenSecure.collectAsStateWithLifecycle()
     val exportResult by exportViewModel.exportResult.collectAsStateWithLifecycle()
     val importResult by importViewModel.importResult.collectAsStateWithLifecycle()
 
     var showSetPinDialog by remember { mutableStateOf(false) }
     var showRemovePinDialog by remember { mutableStateOf(false) }
+    var showAutoLockDialog by remember { mutableStateOf(false) }
     var pendingImportUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var pendingImportFileName by remember { mutableStateOf("") }
     var showImportConfirmDialog by remember { mutableStateOf(false) }
@@ -311,6 +317,34 @@ fun SettingsScreen(
                     )
                 }
             )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // 只有启用了密码锁，自动上锁和防截图才有意义
+            if (hasPin) {
+                SettingsCard(
+                    icon = Icons.Default.Timer,
+                    title = "自动上锁",
+                    subtitle = if (autoLockDelay == AutoLockDelay.NEVER) {
+                        "已关闭，退到后台不会重新上锁"
+                    } else {
+                        "退到后台超过 ${autoLockDelay.label} 后需要重新输入密码"
+                    },
+                    onClick = { showAutoLockDialog = true }
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                SettingsCard(
+                    icon = Icons.Default.Security,
+                    title = "禁止截屏与概览图",
+                    subtitle = "开启后无法截图，任务概览图里也不会显示日记内容",
+                    trailing = {
+                        Switch(
+                            checked = screenSecure,
+                            onCheckedChange = { viewModel.setScreenSecure(it) }
+                        )
+                    }
+                )
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -530,6 +564,49 @@ fun SettingsScreen(
                 }
             },
             onDismiss = { showRemovePinDialog = false }
+        )
+    }
+
+    // 自动上锁延迟选择
+    if (showAutoLockDialog) {
+        AlertDialog(
+            onDismissRequest = { showAutoLockDialog = false },
+            title = { Text("自动上锁") },
+            text = {
+                Column {
+                    AutoLockDelay.entries.forEach { option ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    viewModel.setAutoLockDelay(option)
+                                    showAutoLockDialog = false
+                                }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            androidx.compose.material3.RadioButton(
+                                selected = autoLockDelay == option,
+                                onClick = {
+                                    viewModel.setAutoLockDelay(option)
+                                    showAutoLockDialog = false
+                                }
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(text = option.label, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "宽限期内切回应用不需要重新输入密码；设为「立即」则每次退到后台再回来都要输入。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAutoLockDialog = false }) { Text("取消") }
+            }
         )
     }
 
