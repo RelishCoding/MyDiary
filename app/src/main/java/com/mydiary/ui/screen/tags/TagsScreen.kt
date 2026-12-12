@@ -37,7 +37,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,7 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mydiary.data.db.TagEntity
+import com.mydiary.data.db.TagWithCount
 import com.mydiary.ui.components.EmptyState
 import com.mydiary.ui.theme.tagColors
 import kotlinx.coroutines.launch
@@ -63,8 +62,8 @@ fun TagsScreen(
 ) {
     val tags by viewModel.tags.collectAsStateWithLifecycle()
     var showAddDialog by remember { mutableStateOf(false) }
-    var editingTag by remember { mutableStateOf<TagEntity?>(null) }
-    var deletingTag by remember { mutableStateOf<TagEntity?>(null) }
+    var editingTag by remember { mutableStateOf<TagWithCount?>(null) }
+    var deletingTag by remember { mutableStateOf<TagWithCount?>(null) }
     val scope = rememberCoroutineScope()
 
     Scaffold(
@@ -105,14 +104,10 @@ fun TagsScreen(
                     } catch (_: Exception) {
                         MaterialTheme.colorScheme.primary
                     }
-                    var count by remember { mutableStateOf(0) }
-                    LaunchedEffect(tag.id) {
-                        count = viewModel.getTagCount(tag.id)
-                    }
                     TagItem(
                         tag = tag,
                         color = color,
-                        diaryCount = count,
+                        diaryCount = tag.diaryCount,
                         onClick = { onTagClick(tag.id, tag.name) },
                         onEdit = { editingTag = tag },
                         onDelete = { deletingTag = tag }
@@ -173,10 +168,8 @@ fun TagsScreen(
 
     // 删除确认：删标签会级联解除关联，必须让用户先知道影响范围
     deletingTag?.let { tag ->
-        var count by remember(tag.id) { mutableStateOf(0) }
-        LaunchedEffect(tag.id) {
-            count = viewModel.getTagCount(tag.id)
-        }
+        // 篇数取列表里的最新值：弹窗打开期间若数据变了（导入、别处改标签），文案跟着更新
+        val count = tags.firstOrNull { it.id == tag.id }?.diaryCount ?: tag.diaryCount
         AlertDialog(
             onDismissRequest = { deletingTag = null },
             title = { Text("删除标签") },
@@ -206,7 +199,7 @@ fun TagsScreen(
 
 @Composable
 private fun TagItem(
-    tag: TagEntity,
+    tag: TagWithCount,
     color: Color,
     diaryCount: Int,
     onClick: () -> Unit,

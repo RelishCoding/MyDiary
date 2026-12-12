@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mydiary.data.db.TagEntity
+import com.mydiary.data.db.TagWithCount
 import com.mydiary.data.repository.DiaryRepository
 import com.mydiary.ui.theme.tagColors
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -25,7 +26,8 @@ class TagsViewModel @Inject constructor(
     private val repository: DiaryRepository
 ) : ViewModel() {
 
-    val tags: StateFlow<List<TagEntity>> = repository.getAllTags()
+    /** 标签 + 各自的日记篇数，单条 JOIN 聚合查询（P3-3） */
+    val tags: StateFlow<List<TagWithCount>> = repository.getTagsWithDiaryCount()
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     fun addTag(
@@ -62,14 +64,11 @@ class TagsViewModel @Inject constructor(
         }
     }
 
-    fun deleteTag(tag: TagEntity) {
+    fun deleteTag(tag: TagWithCount) {
         viewModelScope.launch {
-            repository.deleteTag(tag)
+            repository.deleteTag(TagEntity(id = tag.id, name = tag.name, color = tag.color))
         }
     }
-
-    suspend fun getTagCount(tagId: Long): Int =
-        repository.getDiaryCountForTag(tagId)
 
     private fun Color.toHex(): String {
         val argb = this.toArgb()

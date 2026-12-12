@@ -12,6 +12,7 @@ import com.mydiary.data.db.MyDiaryDatabase
 import com.mydiary.data.db.TagCountRow
 import com.mydiary.data.db.TagDao
 import com.mydiary.data.db.TagEntity
+import com.mydiary.data.db.TagWithCount
 import kotlinx.coroutines.flow.Flow
 
 class DiaryRepository(
@@ -126,8 +127,9 @@ class DiaryRepository(
     suspend fun deleteTag(tag: TagEntity) =
         tagDao.deleteTag(tag)
 
-    suspend fun getDiaryCountForTag(tagId: Long): Int =
-        tagDao.getDiaryCountForTag(tagId)
+    /** 标签 + 各自的未删除日记篇数，单条 JOIN 聚合（P3-3，替代逐个标签查 count 的 N+1） */
+    fun getTagsWithDiaryCount(): Flow<List<TagWithCount>> =
+        tagDao.getTagsWithDiaryCount()
 
     suspend fun getTagById(id: Long): TagEntity? =
         tagDao.getTagById(id)
