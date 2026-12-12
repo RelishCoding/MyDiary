@@ -73,9 +73,27 @@ class StatisticsViewModel @Inject constructor(
         }
     }
 
+    /**
+     * 按数据里实际出现的心情聚合，而不是拿 [Constants.MOODS] 当白名单过滤：
+     * 导入的备份可能带着列表之外的 emoji（[com.mydiary.util.ImportUtils] 不校验心情取值），
+     * 用白名单会把这些日记直接漏掉，导致总数与各心情之和对不上。
+     *
+     * 空白心情（没选心情）不计入，界面另有「暂无心情数据」分支。
+     * 排序：数量从多到少；数量相同时内置心情按 [Constants.MOODS] 的原有顺序，其余按字典序，保证顺序稳定。
+     */
     private fun countByMood(diaries: List<DiaryWithTags>): Map<String, Int> {
-        return Constants.MOODS.associateWith { mood ->
-            diaries.count { it.diary.mood == mood }
-        }.filterValues { it > 0 }
+        val counts = diaries
+            .map { it.diary.mood.trim() }
+            .filter { it.isNotEmpty() }
+            .groupingBy { it }
+            .eachCount()
+        val builtInOrder = Constants.MOODS.withIndex().associate { it.value to it.index }
+        return counts.entries
+            .sortedWith(
+                compareByDescending<Map.Entry<String, Int>> { it.value }
+                    .thenBy { builtInOrder[it.key] ?: Int.MAX_VALUE }
+                    .thenBy { it.key }
+            )
+            .associate { it.key to it.value }
     }
 }

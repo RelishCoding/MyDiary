@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -280,6 +281,9 @@ private fun MoodStatRow(
         Text(
             text = mood,
             style = MaterialTheme.typography.titleLarge,
+            // 心情不再限定为内置 emoji（导入的备份可能带任意字符串），限制单行避免撑破这一行
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.size(width = 40.dp, height = 32.dp)
         )
         Spacer(modifier = Modifier.width(8.dp))
