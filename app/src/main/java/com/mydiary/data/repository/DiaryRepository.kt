@@ -1,17 +1,22 @@
 package com.mydiary.data.repository
 
+import androidx.room.withTransaction
 import com.mydiary.data.db.DiaryDao
 import com.mydiary.data.db.DiaryEntity
 import com.mydiary.data.db.DiaryTagCrossRef
 import com.mydiary.data.db.DiaryWithTags
+import com.mydiary.data.db.MyDiaryDatabase
 import com.mydiary.data.db.TagDao
 import com.mydiary.data.db.TagEntity
 import kotlinx.coroutines.flow.Flow
 
 class DiaryRepository(
-    private val diaryDao: DiaryDao,
-    private val tagDao: TagDao
+    private val db: MyDiaryDatabase
 ) {
+    // 事务必须作用在同一个数据库实例上，所以 DAO 直接从 db 取，而不是各自注入
+    private val diaryDao: DiaryDao = db.diaryDao()
+    private val tagDao: TagDao = db.tagDao()
+
     // ── Diary operations ───────────────────────────────────
 
     fun getAllDiaries(): Flow<List<DiaryWithTags>> =
@@ -32,10 +37,20 @@ class DiaryRepository(
     fun getAllDates(): Flow<List<String>> =
         diaryDao.getAllDates()
 
+    /**
+     * 保存日记并重写它的标签关联。
+     * 日记本体与关联表分属两个 DAO，必须放在同一事务里，否则中途失败会留下
+     * 「日记已写入但标签丢失」的半成品。
+     */
     suspend fun saveDiary(
         diary: DiaryEntity,
         tagIds: List<Long> = emptyList()
-    ): Long {
+    ): Long = db.withTransaction { upsertDiary(diary, tagIds) }
+
+    /**
+     * 实际写入逻辑，自身不带事务，只允许在事务内调用（[saveDiary] / [runInTransaction]）。
+     */
+    private suspend fun upsertDiary(diary: DiaryEntity, tagIds: List<Long>): Long {
         return if (diary.id == 0L) {
             val newId = diaryDao.insertDiary(diary)
             tagIds.forEach { tagId ->
@@ -51,6 +66,12 @@ class DiaryRepository(
             diary.id
         }
     }
+
+    /**
+     * 在一个数据库事务中执行 [block]，中途抛异常会整体回滚。
+     * 供批量写入（如导入备份）使用，保证「要么全部成功，要么什么都不写」。
+     */
+    suspend fun <T> runInTransaction(block: suspend () -> T): T = db.withTransaction { block() }
 
     suspend fun deleteDiary(diary: DiaryEntity) =
         diaryDao.deleteDiary(diary)

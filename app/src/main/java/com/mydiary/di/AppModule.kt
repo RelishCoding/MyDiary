@@ -2,10 +2,8 @@ package com.mydiary.di
 
 import android.content.Context
 import androidx.room.Room
-import com.mydiary.data.db.DiaryDao
 import com.mydiary.data.db.Migrations
 import com.mydiary.data.db.MyDiaryDatabase
-import com.mydiary.data.db.TagDao
 import com.mydiary.data.repository.DiaryRepository
 import com.mydiary.data.settings.SettingsDataStore
 import dagger.Module
@@ -33,17 +31,8 @@ object AppModule {
     }
 
     @Provides
-    fun provideDiaryDao(db: MyDiaryDatabase): DiaryDao = db.diaryDao()
-
-    @Provides
-    fun provideTagDao(db: MyDiaryDatabase): TagDao = db.tagDao()
-
-    @Provides
     @Singleton
-    fun provideDiaryRepository(
-        diaryDao: DiaryDao,
-        tagDao: TagDao
-    ): DiaryRepository = DiaryRepository(diaryDao, tagDao)
+    fun provideDiaryRepository(db: MyDiaryDatabase): DiaryRepository = DiaryRepository(db)
 
     @Provides
     @Singleton
