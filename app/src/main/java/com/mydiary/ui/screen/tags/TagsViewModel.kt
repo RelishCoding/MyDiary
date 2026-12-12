@@ -14,6 +14,12 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/** 保存标签的结果，界面据此决定关闭弹窗还是显示错误 */
+sealed interface TagSaveResult {
+    data object Success : TagSaveResult
+    data class DuplicateName(val name: String) : TagSaveResult
+}
+
 @HiltViewModel
 class TagsViewModel @Inject constructor(
     private val repository: DiaryRepository
@@ -22,17 +28,37 @@ class TagsViewModel @Inject constructor(
     val tags: StateFlow<List<TagEntity>> = repository.getAllTags()
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    fun addTag(name: String, color: Color = tagColors.random()) {
+    fun addTag(
+        name: String,
+        color: Color = tagColors.random(),
+        onResult: (TagSaveResult) -> Unit = {}
+    ) {
         viewModelScope.launch {
-            if (repository.getTagByName(name.trim()) == null) {
-                repository.insertTag(TagEntity(name = name.trim(), color = color.toHex()))
+            val trimmed = name.trim()
+            if (repository.isTagNameTaken(trimmed)) {
+                onResult(TagSaveResult.DuplicateName(trimmed))
+                return@launch
             }
+            repository.insertTag(TagEntity(name = trimmed, color = color.toHex()))
+            onResult(TagSaveResult.Success)
         }
     }
 
-    fun updateTag(tag: TagEntity) {
+    fun updateTag(
+        id: Long,
+        name: String,
+        color: Color,
+        onResult: (TagSaveResult) -> Unit = {}
+    ) {
         viewModelScope.launch {
-            repository.updateTag(tag)
+            val trimmed = name.trim()
+            // 排除自身：只改颜色不改名时不应被判成重名
+            if (repository.isTagNameTaken(trimmed, id)) {
+                onResult(TagSaveResult.DuplicateName(trimmed))
+                return@launch
+            }
+            repository.updateTag(TagEntity(id = id, name = trimmed, color = color.toHex()))
+            onResult(TagSaveResult.Success)
         }
     }
 

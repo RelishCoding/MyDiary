@@ -106,6 +106,13 @@ class DiaryRepository(
     suspend fun getTagByName(name: String): TagEntity? =
         tagDao.getTagByName(name)
 
+    /**
+     * 名称是否已被占用。新建标签时 [excludeId] 传 0（自增 id 从 1 开始，不会误伤），
+     * 编辑标签时传自身 id，这样只改颜色不改名不会被判成重名。
+     */
+    suspend fun isTagNameTaken(name: String, excludeId: Long = 0L): Boolean =
+        tagDao.getTagByNameExcludingId(name, excludeId) != null
+
     suspend fun insertTag(tag: TagEntity): Long =
         tagDao.insertTag(tag)
 

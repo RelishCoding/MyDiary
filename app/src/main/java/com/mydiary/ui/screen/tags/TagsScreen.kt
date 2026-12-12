@@ -47,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,6 +64,7 @@ fun TagsScreen(
     val tags by viewModel.tags.collectAsStateWithLifecycle()
     var showAddDialog by remember { mutableStateOf(false) }
     var editingTag by remember { mutableStateOf<TagEntity?>(null) }
+    var deletingTag by remember { mutableStateOf<TagEntity?>(null) }
     val scope = rememberCoroutineScope()
 
     Scaffold(
@@ -115,7 +115,7 @@ fun TagsScreen(
                         diaryCount = count,
                         onClick = { onTagClick(tag.id, tag.name) },
                         onEdit = { editingTag = tag },
-                        onDelete = { viewModel.deleteTag(tag) }
+                        onDelete = { deletingTag = tag }
                     )
                 }
             }
@@ -128,9 +128,17 @@ fun TagsScreen(
             title = "新建标签",
             initialName = "",
             initialColor = tagColors.first(),
-            onConfirm = { name, color ->
-                viewModel.addTag(name, color)
-                showAddDialog = false
+            onSubmit = { name, color, report ->
+                viewModel.addTag(name, color) { result ->
+                    when (result) {
+                        is TagSaveResult.Success -> {
+                            report(null)
+                            showAddDialog = false
+                        }
+                        is TagSaveResult.DuplicateName ->
+                            report("已存在名为「${result.name}」的标签")
+                    }
+                }
             },
             onDismiss = { showAddDialog = false }
         )
@@ -147,14 +155,51 @@ fun TagsScreen(
             title = "编辑标签",
             initialName = tag.name,
             initialColor = initialColor,
-            onConfirm = { name, color ->
-                viewModel.updateTag(tag.copy(
-                    name = name.trim(),
-                    color = String.format("#%08X", color.toArgb())
-                ))
-                editingTag = null
+            onSubmit = { name, color, report ->
+                viewModel.updateTag(tag.id, name, color) { result ->
+                    when (result) {
+                        is TagSaveResult.Success -> {
+                            report(null)
+                            editingTag = null
+                        }
+                        is TagSaveResult.DuplicateName ->
+                            report("已存在名为「${result.name}」的标签")
+                    }
+                }
             },
             onDismiss = { editingTag = null }
+        )
+    }
+
+    // 删除确认：删标签会级联解除关联，必须让用户先知道影响范围
+    deletingTag?.let { tag ->
+        var count by remember(tag.id) { mutableStateOf(0) }
+        LaunchedEffect(tag.id) {
+            count = viewModel.getTagCount(tag.id)
+        }
+        AlertDialog(
+            onDismissRequest = { deletingTag = null },
+            title = { Text("删除标签") },
+            text = {
+                Text(
+                    text = if (count > 0) {
+                        "确定删除标签「${tag.name}」吗？\n\n有 $count 篇日记正在使用它，删除后这些日记会失去这个标签，日记本身不会被删除。此操作无法撤销。"
+                    } else {
+                        "确定删除标签「${tag.name}」吗？目前没有日记使用它。此操作无法撤销。"
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteTag(tag)
+                        deletingTag = null
+                    }
+                ) { Text("删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingTag = null }) { Text("取消") }
+            }
         )
     }
 }
@@ -213,22 +258,29 @@ private fun TagEditDialog(
     title: String,
     initialName: String,
     initialColor: Color,
-    onConfirm: (String, Color) -> Unit,
+    onSubmit: (name: String, color: Color, report: (String?) -> Unit) -> Unit,
     onDismiss: () -> Unit
 ) {
     var name by remember { mutableStateOf(initialName) }
     var selectedColor by remember { mutableStateOf(initialColor) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column {
+                val error = errorMessage
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
+                    onValueChange = {
+                        name = it
+                        errorMessage = null   // 重新输入后旧错误不再成立
+                    },
                     label = { Text("标签名称") },
                     singleLine = true,
+                    isError = error != null,
+                    supportingText = if (error != null) ({ Text(error) }) else null,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(16.dp))
@@ -262,7 +314,7 @@ private fun TagEditDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { if (name.isNotBlank()) onConfirm(name, selectedColor) },
+                onClick = { onSubmit(name, selectedColor) { errorMessage = it } },
                 enabled = name.isNotBlank()
             ) { Text("确定") }
         },

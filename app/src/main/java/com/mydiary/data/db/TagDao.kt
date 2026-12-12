@@ -26,6 +26,10 @@ interface TagDao {
     @Query("SELECT * FROM tags WHERE name = :name LIMIT 1")
     suspend fun getTagByName(name: String): TagEntity?
 
+    /** 重名校验用：排除 [excludeId] 自身，编辑标签时改回原名不算冲突 */
+    @Query("SELECT * FROM tags WHERE name = :name AND id != :excludeId LIMIT 1")
+    suspend fun getTagByNameExcludingId(name: String, excludeId: Long): TagEntity?
+
     @Query("SELECT * FROM tags WHERE id = :id")
     suspend fun getTagById(id: Long): TagEntity?
 

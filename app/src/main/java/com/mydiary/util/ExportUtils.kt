@@ -59,6 +59,12 @@ object ExportUtils {
 
     // ── Word（HTML 包装的 .doc） ───────────────────────────────
 
+    /**
+     * 生成 Word 能直接打开的 HTML 文档。
+     *
+     * 内容是 HTML 而非 OOXML，所以必须存成 .doc：Word 打开 .doc 时会按「Word HTML」识别，
+     * 而 .docx 是 OOXML 容器，内容对不上会弹「文件格式与扩展名不匹配」。
+     */
     fun exportToWord(diaries: List<DiaryWithTags>): String {
         val sb = StringBuilder()
         sb.append("<html xmlns:o=\"urn:schemas-microsoft-com:office:office\" ")
@@ -338,7 +344,8 @@ object ExportUtils {
     ): String {
         val ext = when (format) {
             ExportFormat.TXT -> "txt"
-            ExportFormat.WORD -> "docx"
+            // 内容是 HTML 不是 OOXML，只能用 .doc，用 .docx 会被 Word 报格式不匹配
+            ExportFormat.WORD -> "doc"
             ExportFormat.PDF -> "pdf"
             ExportFormat.JSON -> "json"
             ExportFormat.MARKDOWN -> "md"

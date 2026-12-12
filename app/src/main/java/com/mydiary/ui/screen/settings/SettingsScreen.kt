@@ -125,7 +125,8 @@ fun SettingsScreen(
     }
 
     val wordExportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+        // 导出内容是 HTML 包装的 Word 文档，必须用 .doc 的 MIME，用 .docx 的会在 Word 里报格式不匹配
+        contract = ActivityResultContracts.CreateDocument("application/msword")
     ) { uri ->
         if (uri != null) {
             exportViewModel.export(uri, ExportFormat.WORD)
@@ -451,7 +452,7 @@ fun SettingsScreen(
             SettingsCard(
                 icon = Icons.Default.Description,
                 title = "导出为 Word",
-                subtitle = "可编辑，适合二次排版",
+                subtitle = "可编辑，适合二次排版（.doc）",
                 onClick = {
                     wordExportLauncher.launch(
                         exportViewModel.generateFileName(ExportFormat.WORD)
