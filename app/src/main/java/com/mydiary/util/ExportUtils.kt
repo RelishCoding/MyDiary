@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import android.text.TextPaint
+import com.mydiary.BuildConfig
 import com.mydiary.data.db.DiaryWithTags
 import org.json.JSONArray
 import org.json.JSONObject
@@ -248,6 +249,9 @@ object ExportUtils {
 
     /**
      * Export diaries to JSON format and write to the given Uri.
+     *
+     * 外层结构为 { schemaVersion, appVersion, exportedAt, diaries }，导入端据此判断格式版本。
+     * diaries 里每篇日记的字段与旧版纯数组格式完全一致，所以旧备份仍可被解析。
      */
     fun exportToJson(diaries: List<DiaryWithTags>): String {
         val jsonArray = JSONArray()
@@ -273,7 +277,12 @@ object ExportUtils {
             }
             jsonArray.put(obj)
         }
-        return jsonArray.toString(2)
+        return JSONObject().apply {
+            put("schemaVersion", Constants.BACKUP_SCHEMA_VERSION)
+            put("appVersion", BuildConfig.VERSION_NAME)
+            put("exportedAt", System.currentTimeMillis())
+            put("diaries", jsonArray)
+        }.toString(2)
     }
 
     // ── Markdown ─────────────────────────────────────────────

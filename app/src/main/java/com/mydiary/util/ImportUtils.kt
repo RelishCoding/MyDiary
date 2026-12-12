@@ -5,6 +5,7 @@ import android.net.Uri
 import com.mydiary.data.db.DiaryEntity
 import org.json.JSONArray
 import org.json.JSONException
+import org.json.JSONObject
 import java.util.regex.Pattern
 
 data class ImportedTagDraft(
@@ -33,16 +34,47 @@ object ImportUtils {
     }
 
     private fun parseJson(content: String): List<ImportedDiaryDraft> {
-        if (!content.startsWith("[")) {
-            throw IllegalArgumentException("所选文件不是有效的 JSON 备份，请选择本 APP 导出的 JSON 备份文件")
+        val array = when {
+            // 旧版备份：整个文件就是一个日记数组，没有版本与元信息
+            content.startsWith("[") -> readJsonArray(content)
+            content.startsWith("{") -> readVersionedArray(content)
+            else -> throw IllegalArgumentException("所选文件不是有效的 JSON 备份，请选择本 APP 导出的 JSON 备份文件")
         }
+        return buildDrafts(array)
+    }
 
-        val array = try {
-            JSONArray(content)
+    private fun readJsonArray(content: String): JSONArray = try {
+        JSONArray(content)
+    } catch (_: JSONException) {
+        throw IllegalArgumentException("JSON 文件格式有误，无法解析，请确认该文件未损坏")
+    }
+
+    /**
+     * 新版备份：{ schemaVersion, appVersion, exportedAt, diaries }。
+     * 高于当前支持版本的备份直接拒绝，避免按旧结构读错数据后静默丢字段。
+     */
+    private fun readVersionedArray(content: String): JSONArray {
+        val root = try {
+            JSONObject(content)
         } catch (_: JSONException) {
             throw IllegalArgumentException("JSON 文件格式有误，无法解析，请确认该文件未损坏")
         }
 
+        val version = root.optInt("schemaVersion", -1)
+        if (version <= 0) {
+            throw IllegalArgumentException("备份文件缺少版本信息（schemaVersion），无法确认格式，请使用本 APP 导出的 JSON 备份文件")
+        }
+        if (version > Constants.BACKUP_SCHEMA_VERSION) {
+            throw IllegalArgumentException(
+                "备份来自更高版本的应用（备份格式 v$version，当前仅支持 v${Constants.BACKUP_SCHEMA_VERSION}），请先升级 APP 再导入"
+            )
+        }
+
+        return root.optJSONArray("diaries")
+            ?: throw IllegalArgumentException("备份文件中没有 diaries 字段，无法恢复日记")
+    }
+
+    private fun buildDrafts(array: JSONArray): List<ImportedDiaryDraft> {
         return buildList {
             for (index in 0 until array.length()) {
                 val item = array.optJSONObject(index) ?: continue

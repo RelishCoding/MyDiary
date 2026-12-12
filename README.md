@@ -143,8 +143,8 @@ app/src/main/java/com/mydiary/
 └── util/
     ├── Constants.kt          # 常量定义
     ├── DateUtils.kt          # 日期格式化工具
-    ├── ExportUtils.kt        # 五种格式导出实现（TXT/Word/PDF/JSON/Markdown）
-    ├── ImportUtils.kt        # JSON 备份解析与校验
+    ├── ExportUtils.kt        # 五种格式导出实现（TXT/Word/PDF/JSON/Markdown），JSON 带 schemaVersion
+    ├── ImportUtils.kt        # JSON 备份解析与校验（新版带版本结构 + 旧版纯数组兼容）
     ├── PinLockout.kt         # PIN 连续错误的冷却策略（阈值、递增时长）
     └── SecurityUtils.kt      # PIN 码哈希（PBKDF2）与验证，兼容旧版 SHA-256
 ```
@@ -163,22 +163,29 @@ app/src/main/java/com/mydiary/
 排版固定，A4 尺寸分页，适合分享和打印，支持正文多行换行。
 
 ### JSON
-保留所有结构和标签信息，用于后续导入恢复。
+保留所有结构和标签信息，用于后续导入恢复。外层带版本与元信息，导入端据此判断格式版本。
 ```json
-[
-  {
-    "id": 1,
-    "title": "日记标题",
-    "content": "日记正文...",
-    "date": "2026-07-04",
-    "mood": "😊",
-    "weather": "☀️",
-    "createdAt": 1720080000000,
-    "updatedAt": 1720080000000,
-    "tags": [{"name": "日常", "color": "#FF8E6CFF"}]
-  }
-]
+{
+  "schemaVersion": 1,
+  "appVersion": "1.0",
+  "exportedAt": 1720080000000,
+  "diaries": [
+    {
+      "id": 1,
+      "title": "日记标题",
+      "content": "日记正文...",
+      "date": "2026-07-04",
+      "mood": "😊",
+      "weather": "☀️",
+      "createdAt": 1720080000000,
+      "updatedAt": 1720080000000,
+      "tags": [{"name": "日常", "color": "#FF8E6CFF"}]
+    }
+  ]
+}
 ```
+
+> `schemaVersion` 是备份格式版本（定义在 `Constants.BACKUP_SCHEMA_VERSION`）。改动备份结构时必须加 1，并在 `ImportUtils` 里补上对应版本的解析。`exportedAt` 为导出时刻的毫秒时间戳。
 
 ### Markdown
 适合开发者和技术写作场景，结构清晰。
@@ -201,6 +208,8 @@ app/src/main/java/com/mydiary/
 从设置页面选择「从 JSON 备份恢复日记」，通过系统文件选择器选取本 APP 导出的 `.json` 备份文件：
 
 - 导入前会弹出确认弹窗，显示文件名和恢复说明
+- **版本校验**：新版备份带 `schemaVersion`；来自更高版本的备份会直接拒绝并提示先升级 APP，避免按旧结构读错数据
+- **兼容旧备份**：旧版导出的纯数组格式（文件内容直接是 `[...]`）仍可正常导入
 - **自动去重**：通过日期 + 标题 + 正文 + 心情 + 天气五字段精确匹配，完全相同的日记自动跳过
 - **标签处理**：已存在的同名标签直接复用，不存在的自动创建
 - 导入完成后 Toast 提示「新增 X 篇，跳过 Y 篇」

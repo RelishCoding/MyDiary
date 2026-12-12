@@ -48,6 +48,8 @@ android {
 
     buildFeatures {
         compose = true
+        // 导出 JSON 备份时需要写入 BuildConfig.VERSION_NAME
+        buildConfig = true
     }
 
     packaging {
