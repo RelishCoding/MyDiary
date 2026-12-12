@@ -51,6 +51,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mydiary.data.db.TagWithCount
 import com.mydiary.ui.components.EmptyState
+import com.mydiary.ui.components.tagColor
 import com.mydiary.ui.theme.tagColors
 import kotlinx.coroutines.launch
 
@@ -99,11 +100,7 @@ fun TagsScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(tags, key = { it.id }) { tag ->
-                    val color = try {
-                        Color(android.graphics.Color.parseColor(tag.color))
-                    } catch (_: Exception) {
-                        MaterialTheme.colorScheme.primary
-                    }
+                    val color = tagColor(tag.color, MaterialTheme.colorScheme.primary)
                     TagItem(
                         tag = tag,
                         color = color,
@@ -141,11 +138,7 @@ fun TagsScreen(
 
     // Edit tag dialog
     editingTag?.let { tag ->
-        val initialColor = try {
-            Color(android.graphics.Color.parseColor(tag.color))
-        } catch (_: Exception) {
-            tagColors.first()
-        }
+        val initialColor = tagColor(tag.color, tagColors.first())
         TagEditDialog(
             title = "编辑标签",
             initialName = tag.name,

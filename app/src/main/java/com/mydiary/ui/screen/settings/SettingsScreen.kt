@@ -39,8 +39,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,7 +52,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -78,11 +75,10 @@ import com.mydiary.data.settings.PinAuthResult
 import com.mydiary.data.settings.ThemeMode
 import com.mydiary.util.Constants
 import com.mydiary.util.DateUtils
+import com.mydiary.ui.components.DatePickerSheet
 import com.mydiary.util.ExportFormat
 import com.mydiary.ui.theme.ThemeColor
 import com.mydiary.ui.theme.appColorSchemes
-import java.time.Instant
-import java.time.ZoneId
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -703,50 +699,18 @@ fun SettingsScreen(
 
     // 导出起始日期选择
     if (showFromDatePicker) {
-        val datePickerState = rememberDatePickerState()
-        DatePickerDialog(
-            onDismissRequest = { showFromDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let { millis ->
-                        val date = Instant.ofEpochMilli(millis)
-                            .atZone(ZoneId.systemDefault())
-                            .toLocalDate()
-                        exportViewModel.setFromDate(DateUtils.formatDate(date))
-                    }
-                    showFromDatePicker = false
-                }) { Text("确定") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showFromDatePicker = false }) { Text("取消") }
-            }
-        ) {
-            DatePicker(state = datePickerState)
-        }
+        DatePickerSheet(
+            onConfirm = { exportViewModel.setFromDate(it) },
+            onDismiss = { showFromDatePicker = false }
+        )
     }
 
     // 导出截止日期选择
     if (showToDatePicker) {
-        val datePickerState = rememberDatePickerState()
-        DatePickerDialog(
-            onDismissRequest = { showToDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let { millis ->
-                        val date = Instant.ofEpochMilli(millis)
-                            .atZone(ZoneId.systemDefault())
-                            .toLocalDate()
-                        exportViewModel.setToDate(DateUtils.formatDate(date))
-                    }
-                    showToDatePicker = false
-                }) { Text("确定") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showToDatePicker = false }) { Text("取消") }
-            }
-        ) {
-            DatePicker(state = datePickerState)
-        }
+        DatePickerSheet(
+            onConfirm = { exportViewModel.setToDate(it) },
+            onDismiss = { showToDatePicker = false }
+        )
     }
 }
 

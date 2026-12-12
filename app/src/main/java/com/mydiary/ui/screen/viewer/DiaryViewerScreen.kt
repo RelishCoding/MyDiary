@@ -37,7 +37,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,6 +46,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mydiary.data.db.DiaryWithTags
+import com.mydiary.ui.components.tagColor
 import com.mydiary.util.DateUtils
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -200,11 +200,7 @@ private fun DiaryViewerContent(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 diaryWithTags.tags.forEach { tag ->
-                    val color = try {
-                        Color(android.graphics.Color.parseColor(tag.color))
-                    } catch (_: Exception) {
-                        MaterialTheme.colorScheme.primary
-                    }
+                    val color = tagColor(tag.color, MaterialTheme.colorScheme.primary)
                     AssistChip(
                         onClick = {},
                         label = {

@@ -173,7 +173,7 @@ app/src/main/java/com/mydiary/
 ├── di/                       # Hilt 依赖注入模块 (AppModule)
 ├── ui/
 │   ├── theme/                # Color、Theme、Typography
-│   ├── components/           # 通用 UI 组件（CalendarWidget、DiaryCard、EmptyState、HighlightedText、TagColor）
+│   ├── components/           # 通用 UI 组件（CalendarWidget、DiaryCard、EmptyState、HighlightedText、DatePickerSheet、TagColor 标签颜色解析）
 │   ├── navigation/           # NavHost、BottomBar、Screen 路由定义
 │   └── screen/
 │       ├── home/             # 首页：日历视图 + 列表视图
