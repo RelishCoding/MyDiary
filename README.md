@@ -66,6 +66,30 @@ View (Compose)  →  ViewModel  →  Repository  →  Room (SQLite)
 > 
 > 或者执行 `gradle wrapper --gradle-version 8.7` 生成 wrapper 文件。
 
+## 单元测试
+
+纯 JVM 单测放在 `app/src/test/java`，不需要设备或模拟器：
+
+```powershell
+.\gradlew.bat :app:testDebugUnitTest --console=plain
+```
+
+当前只覆盖纯函数逻辑，共 81 条用例：
+
+| 测试类 | 覆盖内容 |
+| --- | --- |
+| `DateUtilsTest` | 日期格式化、星期换算、月历网格补齐 |
+| `ImportUtilsTest` | 备份解析：新版 / 旧版格式、版本校验、字段缺省、日期归一化、标签空名与默认色 |
+| `ExportUtilsTest` | 文件名、文档标题、元信息行、HTML 转义、TXT / Word / Markdown / JSON 输出结构、进度回调、取消、导出再导入的往返 |
+| `SecurityUtilsTest` | PIN 哈希格式与盐随机、校验、旧版 SHA-256 兼容、损坏的存储值 |
+| `HighlightedTextTest` | 搜索片段截取与前后省略号 |
+| `StatisticsCalculatorTest` | 心情 / 天气聚合与排序、标签统计、字数口径、连续写作、热力图数据 |
+
+两点说明：
+
+- `android.jar` 里的 `org.json` 是抛异常的桩实现，所以测试额外依赖了真实的 `org.json:json`。
+- 为了能直接测，导出与统计里与 Android 无关的纯逻辑用 `internal` 而不是 `private`（`ExportUtils` 的文本写出、`StatisticsCalculator`）。
+
 ## 数据存储说明
 
 所有数据完全存储在设备本地：
@@ -140,7 +164,7 @@ app/src/main/java/com/mydiary/
 │       ├── viewer/           # 日记详情查看
 │       ├── search/           # 关键词搜索（高亮匹配）
 │       ├── tags/             # 标签列表 + 标签下的日记列表
-│       ├── statistics/       # 日记统计（总数、连续写作、字数、心情/天气/标签分布、年度热力图、日期范围筛选）
+│       ├── statistics/       # 日记统计（总数、连续写作、字数、心情/天气/标签分布、年度热力图、日期范围筛选；聚合算法在 StatisticsCalculator）
 │       ├── settings/         # 设置（主题、密码、导出、导入）
 │       └── lock/             # 密码锁界面（全屏 Dialog 叠在导航之上，保留编辑中的草稿）
 └── util/
@@ -150,6 +174,10 @@ app/src/main/java/com/mydiary/
     ├── ImportUtils.kt        # JSON 备份解析与校验（新版带版本结构 + 旧版纯数组兼容）
     ├── PinLockout.kt         # PIN 连续错误的冷却策略（阈值、递增时长）
     └── SecurityUtils.kt      # PIN 码哈希（PBKDF2）与验证，兼容旧版 SHA-256
+
+app/src/test/java/com/mydiary/  # 纯 JVM 单测（不需要设备）
+├── util/                    # DateUtils、ImportUtils、ExportUtils、SecurityUtils
+└── ui/                      # HighlightedText 片段截取、统计聚合算法
 ```
 
 ## 导出格式

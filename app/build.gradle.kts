@@ -105,4 +105,9 @@ dependencies {
 
     // Material (for XML themes)
     implementation(libs.material)
+
+    // 单元测试（纯 JVM，不需要设备；源码在 app/src/test）
+    testImplementation(libs.junit)
+    // android.jar 里的 org.json 是抛异常的桩实现，解析备份的逻辑必须在真实实现上测
+    testImplementation(libs.json)
 }

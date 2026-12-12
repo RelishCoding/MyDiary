@@ -19,10 +19,13 @@ import java.io.Writer
 
 object ExportUtils {
 
+    // 与 Android 无关的纯逻辑（标题、元信息行、HTML 转义、各文本格式的写出）用 internal 而不是 private，
+    // 这样 app/src/test 里的纯 JVM 单测可以直接覆盖它们。
+
     /**
      * 生成带日期范围的文档标题，如 "我的日记（2026年06月01日 ~ 2026年07月08日）"
      */
-    private fun getDocTitle(diaries: List<DiaryWithTags>): String {
+    internal fun getDocTitle(diaries: List<DiaryWithTags>): String {
         val start = diaries.minByOrNull { it.diary.date }?.diary?.date
         val end = diaries.maxByOrNull { it.diary.date }?.diary?.date
         return if (start != null && end != null) {
@@ -33,7 +36,7 @@ object ExportUtils {
     }
 
     /** 心情 / 天气 / 标签元信息行，三者都没有时返回空串 */
-    private fun buildMetaLine(diary: DiaryEntity, tags: List<TagEntity>): String {
+    internal fun buildMetaLine(diary: DiaryEntity, tags: List<TagEntity>): String {
         val parts = mutableListOf<String>()
         if (diary.mood.isNotEmpty()) parts.add("心情: ${diary.mood}")
         if (diary.weather.isNotEmpty()) parts.add("天气: ${diary.weather}")
@@ -85,7 +88,7 @@ object ExportUtils {
 
     // ── 纯文本 TXT ──────────────────────────────────────────
 
-    private suspend fun writeTxt(
+    internal suspend fun writeTxt(
         writer: Writer,
         diaries: List<DiaryWithTags>,
         onProgress: (Int, Int) -> Unit
@@ -122,7 +125,7 @@ object ExportUtils {
      * 内容是 HTML 而非 OOXML，所以必须存成 .doc：Word 打开 .doc 时会按「Word HTML」识别，
      * 而 .docx 是 OOXML 容器，内容对不上会弹「文件格式与扩展名不匹配」。
      */
-    private suspend fun writeWord(
+    internal suspend fun writeWord(
         writer: Writer,
         diaries: List<DiaryWithTags>,
         onProgress: (Int, Int) -> Unit
@@ -173,7 +176,7 @@ object ExportUtils {
         writer.write("</body></html>")
     }
 
-    private fun escapeHtml(text: String): String {
+    internal fun escapeHtml(text: String): String {
         return text
             .replace("&", "&amp;")
             .replace("<", "&lt;")
@@ -326,7 +329,7 @@ object ExportUtils {
      *
      * 仍然整体生成后一次写出：手写外层拼接容易在转义上出错，而备份是恢复路径，不值得为省内存冒这个险。
      */
-    private suspend fun writeJson(
+    internal suspend fun writeJson(
         writer: Writer,
         diaries: List<DiaryWithTags>,
         onProgress: (Int, Int) -> Unit
@@ -371,7 +374,7 @@ object ExportUtils {
 
     // ── Markdown ─────────────────────────────────────────────
 
-    private suspend fun writeMarkdown(
+    internal suspend fun writeMarkdown(
         writer: Writer,
         diaries: List<DiaryWithTags>,
         onProgress: (Int, Int) -> Unit
