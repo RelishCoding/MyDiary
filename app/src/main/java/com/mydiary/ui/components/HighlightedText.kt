@@ -28,7 +28,12 @@ fun HighlightedText(
     maxLines: Int = 3
 ) {
     val snippet = extractSnippet(fullText, keyword, contextChars)
-    val annotated = highlightKeyword(snippet, keyword)
+    val annotated = buildHighlightedString(
+        text = snippet.text,
+        keyword = keyword,
+        prefixEllipsis = snippet.prefixEllipsis,
+        suffixEllipsis = snippet.suffixEllipsis
+    )
 
     Text(
         text = annotated,
@@ -78,25 +83,39 @@ internal fun extractSnippet(
 }
 
 /**
+ * 把整段文本中所有匹配的关键词用高亮 SpanStyle 标注，返回 [AnnotatedString]。
+ * 不做片段截取，适合标题这类不宜截断的短文本；正文片段请用 [HighlightedText]。
+ */
+@Composable
+fun highlightKeyword(text: String, keyword: String): AnnotatedString =
+    buildHighlightedString(
+        text = text,
+        keyword = keyword,
+        prefixEllipsis = false,
+        suffixEllipsis = false
+    )
+
+/**
  * 将文本中所有匹配的关键词用高亮 SpanStyle 标注，返回 [AnnotatedString]。
  * 前后省略号以较暗颜色显示。
  */
 @Composable
-private fun highlightKeyword(
-    snippet: Snippet,
-    keyword: String
+private fun buildHighlightedString(
+    text: String,
+    keyword: String,
+    prefixEllipsis: Boolean,
+    suffixEllipsis: Boolean
 ): AnnotatedString {
     val highlightColor = MaterialTheme.colorScheme.primary
     val ellipsisColor = MaterialTheme.colorScheme.outline
 
     return buildAnnotatedString {
-        if (snippet.prefixEllipsis) {
+        if (prefixEllipsis) {
             withStyle(SpanStyle(color = ellipsisColor)) {
                 append("…")
             }
         }
 
-        val text = snippet.text
         if (keyword.isBlank()) {
             append(text)
         } else {
@@ -123,7 +142,7 @@ private fun highlightKeyword(
             }
         }
 
-        if (snippet.suffixEllipsis) {
+        if (suffixEllipsis) {
             withStyle(SpanStyle(color = ellipsisColor)) {
                 append("…")
             }

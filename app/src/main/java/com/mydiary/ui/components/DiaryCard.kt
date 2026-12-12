@@ -74,7 +74,8 @@ fun DiaryCard(
             // Title
             if (diary.title.isNotBlank()) {
                 Text(
-                    text = diary.title,
+                    // 关键词为空时 highlightKeyword 原样返回文本，不做任何高亮
+                    text = highlightKeyword(diary.title, searchKeyword),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

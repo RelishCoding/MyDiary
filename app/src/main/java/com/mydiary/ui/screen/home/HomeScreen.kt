@@ -80,7 +80,14 @@ fun HomeScreen(
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = {
-                    onCreateDiary(DateUtils.formatDate(selectedDate))
+                    // 列表模式下没有"选中日期"的概念，固定写今天，
+                    // 避免把日记写到日历里选中的历史日期上
+                    val date = if (viewMode == HomeViewMode.LIST) {
+                        DateUtils.today()
+                    } else {
+                        DateUtils.formatDate(selectedDate)
+                    }
+                    onCreateDiary(date)
                 },
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
                 text = { Text("写日记") }
@@ -151,9 +158,14 @@ private fun CalendarView(
         )
 
         if (selectedDateDiaries.isEmpty()) {
+            val today = java.time.LocalDate.now()
             EmptyState(
-                title = "今天还没有日记",
-                subtitle = "点击右下角按钮开始写吧",
+                title = if (selectedDate == today) "今天还没有日记" else "这天还没有日记",
+                subtitle = when {
+                    selectedDate == today -> "点击右下角按钮开始写吧"
+                    selectedDate.isBefore(today) -> "点击右下角按钮可以补写这一天的日记"
+                    else -> "点击右下角按钮可以为这一天提前写一篇"
+                },
                 modifier = Modifier.weight(1f)
             )
         } else {
