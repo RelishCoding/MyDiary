@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+  workflow_dispatch:
+
+# 同一分支上的新提交会取消上一次还没跑完的构建，省下 runner 时间
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: assembleDebug + 单元测试
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      # 仓库里的 local.properties 被 gitignore，SDK 路径靠 setup-android 提供的 ANDROID_HOME
+      - name: 安装 Android SDK 并接受许可
+        uses: android-actions/setup-android@v3
+
+      - name: 构建 debug APK
+        run: ./gradlew :app:assembleDebug --console=plain --stacktrace
+
+      - name: 跑单元测试
+        run: ./gradlew :app:testDebugUnitTest --console=plain --stacktrace
+
+      # 只在失败时上传，排查失败用例用
+      - name: 上传单元测试报告
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: app/build/reports/tests/testDebugUnitTest
+          retention-days: 7

@@ -9,7 +9,7 @@
 - **列表视图**：按时间倒序浏览所有日记，一键切换日历/列表模式；列表模式下新建日记固定写今天，不会沿用日历里选中的历史日期
 - **日记查看器**：点击日记卡片进入详情查看，可直接跳转编辑
 - **关键词搜索**：全文搜索日记标题和内容，标题与正文中的匹配关键词都会高亮
-- **标签管理**：自定义标签（名称+颜色），给日记分类，点击标签查看关联日记；名称不能重复，删除前会二次确认并说明影响范围
+- **标签管理**：自定义标签（名称+颜色），给日记分类，点击标签查看关联日记；名称不能重复，删除前会二次确认并说明影响范围；每个标签的日记篇数由单条 JOIN 聚合一次取回
 - **心情记录**：每条日记可选择心情 emoji；导入备份带来的内置列表之外的取值，在编辑页会补一个已选中的 chip，可原样保留或再点一次清除
 - **天气记录**：每条日记可选择天气 emoji；内置列表之外的取值处理方式与心情相同
 - **日记统计**：日记总数、连续写作（写作天数 / 当前连续 / 最长连续）、字数统计（总字数 / 平均每篇 / 单篇最多）、心情分布、天气分布、标签分布、年度热力图；支持按日期范围筛选（连续写作与热力图始终基于全部日记，不受筛选影响）。心情与天气按数据里实际出现的取值聚合，导入备份带来的内置列表之外的 emoji 也会统计；各维度聚合都在 SQL 里完成，只有字数统计仍需读正文
@@ -90,6 +90,21 @@ View (Compose)  →  ViewModel  →  Repository  →  Room (SQLite)
 - `android.jar` 里的 `org.json` 是抛异常的桩实现，所以测试额外依赖了真实的 `org.json:json`。
 - 为了能直接测，导出与统计里与 Android 无关的纯逻辑用 `internal` 而不是 `private`（`ExportUtils` 的文本写出、`StatisticsCalculator`）。统计的聚合本身已下推到 DAO 的 SQL，不在这层，所以 SQL 部分要靠仪器测试才能覆盖。
 
+## 持续集成
+
+`.github/workflows/ci.yml` 在 push 到 `master`、对 `master` 提 PR、以及手动触发时自动跑：
+
+1. 安装 JDK 17（temurin，带 Gradle 缓存）与 Android SDK；
+2. `./gradlew :app:assembleDebug` —— 确保 debug APK 能完整打包；
+3. `./gradlew :app:testDebugUnitTest` —— 跑全部纯 JVM 单测。
+
+失败时会把 `app/build/reports/tests/testDebugUnitTest` 打包成 artifact，便于下载查看失败用例；同一分支上的新提交会取消上一次还没跑完的构建。
+
+两点注意：
+
+- 仓库里的 `local.properties` 被 gitignore，CI 靠 `android-actions/setup-android` 提供的 `ANDROID_HOME` 定位 SDK。
+- Gradle Wrapper 的 `distributionUrl` 与 `gradle.properties` 里的 `systemProp.gradle.wrapper.download.url` 都指向腾讯云镜像，海外 runner 拉取可能偏慢；首次构建若卡在下载 Gradle，把镜像换回 `services.gradle.org` 即可。
+
 ## 数据存储说明
 
 所有数据完全存储在设备本地：
@@ -146,11 +161,13 @@ View (Compose)  →  ViewModel  →  Repository  →  Room (SQLite)
 ## 项目结构
 
 ```
+.github/workflows/ci.yml   # GitHub Actions：assembleDebug + 单元测试
+
 app/src/main/java/com/mydiary/
 ├── MainActivity.kt           # 入口 Activity（自动上锁生命周期监听、锁屏叠层、防截图窗口标记）
 ├── MyDiaryApp.kt             # Application 类 (Hilt)
 ├── data/
-│   ├── db/                   # Room: Entity, DAO, Database, Migrations, DiaryWithTags, StatisticsRows（统计聚合查询的投影行）
+│   ├── db/                   # Room: Entity, DAO, Database, Migrations, DiaryWithTags, StatisticsRows / TagWithCount（聚合查询的投影行）
 │   ├── repository/           # DiaryRepository 数据仓库
 │   └── settings/             # DataStore（密码、主题）+ PinAuthenticator（校验、冷却、旧哈希升级）
 ├── di/                       # Hilt 依赖注入模块 (AppModule)
