@@ -3,11 +3,14 @@ package com.mydiary.ui.screen.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mydiary.data.repository.DiaryRepository
+import com.mydiary.data.settings.PinAuthResult
+import com.mydiary.data.settings.PinAuthenticator
 import com.mydiary.data.settings.SettingsDataStore
 import com.mydiary.data.settings.ThemeMode
 import com.mydiary.ui.theme.ThemeColor
 import com.mydiary.util.SecurityUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -15,12 +18,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val repository: DiaryRepository,
-    private val settingsDataStore: SettingsDataStore
+    private val settingsDataStore: SettingsDataStore,
+    private val authenticator: PinAuthenticator
 ) : ViewModel() {
 
     val hasPin: StateFlow<Boolean> = settingsDataStore.pinHash
@@ -45,6 +50,10 @@ class SettingsViewModel @Inject constructor(
     val trashCount: StateFlow<Int> = repository.getTrashedCount()
         .stateIn(viewModelScope, SharingStarted.Lazily, 0)
 
+    /** 剩余冷却秒数，0 表示可以输入；与锁屏共用同一份持久化计数 */
+    val remainingLockSeconds: StateFlow<Int> = authenticator.remainingLockSeconds
+        .stateIn(viewModelScope, SharingStarted.Lazily, 0)
+
     private val _exportMessage = MutableStateFlow<String?>(null)
     val exportMessage: StateFlow<String?> = _exportMessage.asStateFlow()
 
@@ -56,24 +65,23 @@ class SettingsViewModel @Inject constructor(
 
     fun setPin(pin: String) {
         viewModelScope.launch {
-            settingsDataStore.setPinHash(SecurityUtils.hashPin(pin))
+            // PBKDF2 迭代开销较大，哈希不能卡在主线程
+            val hash = withContext(Dispatchers.Default) { SecurityUtils.hashPin(pin) }
+            settingsDataStore.setPinHash(hash)
+            authenticator.resetLockout()
         }
     }
 
     fun removePin() {
         viewModelScope.launch {
             settingsDataStore.setPinHash(null)
+            authenticator.resetLockout()
         }
     }
 
-    fun verifyPin(pin: String, onSuccess: () -> Unit, onFailure: () -> Unit) {
+    fun verifyPin(pin: String, onResult: (PinAuthResult) -> Unit) {
         viewModelScope.launch {
-            val storedHash = settingsDataStore.getPinHash()
-            if (storedHash != null && SecurityUtils.verifyPin(pin, storedHash)) {
-                onSuccess()
-            } else {
-                onFailure()
-            }
+            onResult(authenticator.verify(pin))
         }
     }
 

@@ -13,7 +13,7 @@
 - **心情记录**：每条日记可选择心情 emoji
 - **天气记录**：每条日记可选择天气 emoji
 - **日记统计**：查看日记总数，支持按日期范围筛选，统计各心情分布（进度条可视化）
-- **密码锁**：4 位数字密码保护应用隐私，密码以哈希形式安全存储
+- **密码锁**：4 位数字密码保护应用隐私，密码用 PBKDF2（随机盐 + 12 万次迭代）哈希存储；连续输错 5 次进入冷却（30 秒起逐次翻倍，封顶 5 分钟）
 - **主题切换**：支持跟随系统 / 亮色模式 / 暗色模式，多款主题配色可选
 - **多格式导出**：支持导出为 TXT、Word、PDF、JSON、Markdown 五种格式，可自定义导出日期范围
 - **备份导入**：从本 APP 导出的 JSON 备份文件恢复日记，自动去重（完全重复的日记跳过），缺失标签自动创建
@@ -67,7 +67,8 @@ View (Compose)  →  ViewModel  →  Repository  →  Room (SQLite)
 所有数据完全存储在设备本地：
 
 - **日记数据**：SQLite 数据库 (`mydiary.db`)
-- **密码哈希 / 主题设置**：DataStore 偏好文件
+- **密码哈希 / 主题设置**：DataStore 偏好文件。PIN 以 `PBKDF2-HMAC-SHA256` + 16 字节随机盐哈希存储（格式 `pbkdf2$<算法>$<迭代次数>$<盐>$<哈希>`）；旧版无盐 SHA-256 会在验证通过后自动升级为新格式
+- **PIN 失败计数与冷却截止时间**：同样存在 DataStore，杀进程重开不会重置
 - **无任何网络请求**：应用不包含任何联网代码
 
 > ⚠️ 卸载应用会删除所有数据，请定期使用「导出」功能备份。
@@ -121,7 +122,7 @@ app/src/main/java/com/mydiary/
 ├── data/
 │   ├── db/                   # Room: Entity, DAO, Database, Migrations, DiaryWithTags
 │   ├── repository/           # DiaryRepository 数据仓库
-│   └── settings/             # DataStore：密码、主题模式、主题颜色
+│   └── settings/             # DataStore（密码、主题）+ PinAuthenticator（校验、冷却、旧哈希升级）
 ├── di/                       # Hilt 依赖注入模块 (AppModule)
 ├── ui/
 │   ├── theme/                # Color、Theme、Typography
@@ -141,7 +142,8 @@ app/src/main/java/com/mydiary/
     ├── DateUtils.kt          # 日期格式化工具
     ├── ExportUtils.kt        # 五种格式导出实现（TXT/Word/PDF/JSON/Markdown）
     ├── ImportUtils.kt        # JSON 备份解析与校验
-    └── SecurityUtils.kt      # PIN 码哈希与验证
+    ├── PinLockout.kt         # PIN 连续错误的冷却策略（阈值、递增时长）
+    └── SecurityUtils.kt      # PIN 码哈希（PBKDF2）与验证，兼容旧版 SHA-256
 ```
 
 ## 导出格式

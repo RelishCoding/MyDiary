@@ -2,8 +2,9 @@ package com.mydiary.ui.screen.lock
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mydiary.data.settings.PinAuthResult
+import com.mydiary.data.settings.PinAuthenticator
 import com.mydiary.data.settings.SettingsDataStore
-import com.mydiary.util.SecurityUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -16,7 +17,8 @@ import javax.inject.Inject
 
 @HiltViewModel
 class LockViewModel @Inject constructor(
-    private val settingsDataStore: SettingsDataStore
+    private val settingsDataStore: SettingsDataStore,
+    private val authenticator: PinAuthenticator
 ) : ViewModel() {
 
     private val _isUnlocked = MutableStateFlow(false)
@@ -26,14 +28,13 @@ class LockViewModel @Inject constructor(
         .map { it != null }
         .stateIn(viewModelScope, SharingStarted.Lazily, false)
 
-    fun verifyPin(pin: String, onSuccess: () -> Unit, onFailure: () -> Unit) {
+    /** 剩余冷却秒数，0 表示可以输入 */
+    val remainingLockSeconds: StateFlow<Int> = authenticator.remainingLockSeconds
+        .stateIn(viewModelScope, SharingStarted.Lazily, 0)
+
+    fun verifyPin(pin: String, onResult: (PinAuthResult) -> Unit) {
         viewModelScope.launch {
-            val storedHash = settingsDataStore.getPinHash()
-            if (storedHash != null && SecurityUtils.verifyPin(pin, storedHash)) {
-                onSuccess()
-            } else {
-                onFailure()
-            }
+            onResult(authenticator.verify(pin))
         }
     }
 

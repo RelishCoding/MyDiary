@@ -29,6 +29,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mydiary.data.settings.PinAuthResult
+import com.mydiary.util.Constants
 import kotlinx.coroutines.delay
 
 @Composable
@@ -37,8 +40,13 @@ fun LockScreen(
     viewModel: LockViewModel = hiltViewModel()
 ) {
     var pin by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
     var pendingUnlock by remember { mutableStateOf(false) }
+    // 哈希计算期间（PBKDF2 约 0.1~0.4 秒）屏蔽输入，避免一次手滑被记成两次失败
+    var verifying by remember { mutableStateOf(false) }
+
+    val remainingLockSeconds by viewModel.remainingLockSeconds.collectAsStateWithLifecycle()
+    val isLocked = remainingLockSeconds > 0
 
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
@@ -78,26 +86,41 @@ fun LockScreen(
 
             OutlinedTextField(
                 value = pin,
-                onValueChange = {
-                    if (it.length <= 4 && it.all { c -> c.isDigit() }) {
-                        pin = it
-                        error = false
-                        if (it.length == 4) {
-                            viewModel.verifyPin(
-                                pin = it,
-                                onSuccess = { pendingUnlock = true },
-                                onFailure = {
-                                    error = true
-                                    pin = ""
+                onValueChange = { input ->
+                    // 冷却期间直接忽略输入，避免重复提交和无效哈希计算
+                    if (!isLocked && !verifying && input.length <= Constants.PIN_LENGTH && input.all { c -> c.isDigit() }) {
+                        pin = input
+                        errorMessage = null
+                        if (input.length == Constants.PIN_LENGTH) {
+                            verifying = true
+                            viewModel.verifyPin(input) { result ->
+                                verifying = false
+                                when (result) {
+                                    PinAuthResult.Success -> pendingUnlock = true
+                                    is PinAuthResult.Failure -> {
+                                        errorMessage = if (result.remainingAttempts > 0) {
+                                            "密码错误，还剩 ${result.remainingAttempts} 次机会"
+                                        } else {
+                                            "密码错误，请重试"
+                                        }
+                                        pin = ""
+                                    }
+                                    // 锁定提示由倒计时文案接管
+                                    is PinAuthResult.Locked -> pin = ""
                                 }
-                            )
+                            }
                         }
                     }
                 },
+                enabled = !isLocked,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                isError = error,
-                supportingText = if (error) ({ Text("密码错误，请重试") }) else null,
+                isError = isLocked || errorMessage != null,
+                supportingText = when {
+                    isLocked -> ({ Text("已锁定，请 $remainingLockSeconds 秒后再试") })
+                    errorMessage != null -> ({ Text(errorMessage!!) })
+                    else -> null
+                },
                 singleLine = true,
                 modifier = Modifier
                     .size(width = 200.dp, height = 80.dp)

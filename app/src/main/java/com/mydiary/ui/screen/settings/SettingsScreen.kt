@@ -70,7 +70,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mydiary.data.settings.PinAuthResult
 import com.mydiary.data.settings.ThemeMode
+import com.mydiary.util.Constants
 import com.mydiary.util.DateUtils
 import com.mydiary.util.ExportFormat
 import com.mydiary.ui.theme.ThemeColor
@@ -91,6 +93,7 @@ fun SettingsScreen(
     val hasPin by viewModel.hasPin.collectAsStateWithLifecycle()
     val diaryCount by viewModel.diaryCount.collectAsStateWithLifecycle()
     val trashCount by viewModel.trashCount.collectAsStateWithLifecycle()
+    val remainingLockSeconds by viewModel.remainingLockSeconds.collectAsStateWithLifecycle()
     val exportResult by exportViewModel.exportResult.collectAsStateWithLifecycle()
     val importResult by importViewModel.importResult.collectAsStateWithLifecycle()
 
@@ -482,7 +485,7 @@ fun SettingsScreen(
         PinInputDialog(
             title = "设置应用密码",
             onConfirm = { pin ->
-                if (pin.length == 4) {
+                if (pin.length == Constants.PIN_LENGTH) {
                     viewModel.setPin(pin)
                     showSetPinDialog = false
                     Toast.makeText(context, "密码已设置", Toast.LENGTH_SHORT).show()
@@ -497,18 +500,34 @@ fun SettingsScreen(
         PinInputDialog(
             title = "验证密码后关闭",
             isVerify = true,
+            lockedSeconds = remainingLockSeconds,
             onConfirm = { pin ->
-                viewModel.verifyPin(
-                    pin = pin,
-                    onSuccess = {
-                        viewModel.removePin()
-                        showRemovePinDialog = false
-                        Toast.makeText(context, "密码已关闭", Toast.LENGTH_SHORT).show()
-                    },
-                    onFailure = {
-                        Toast.makeText(context, "密码错误", Toast.LENGTH_SHORT).show()
+                viewModel.verifyPin(pin) { result ->
+                    when (result) {
+                        PinAuthResult.Success -> {
+                            viewModel.removePin()
+                            showRemovePinDialog = false
+                            Toast.makeText(context, "密码已关闭", Toast.LENGTH_SHORT).show()
+                        }
+
+                        is PinAuthResult.Failure -> {
+                            val message = if (result.remainingAttempts > 0) {
+                                "密码错误，还剩 ${result.remainingAttempts} 次机会"
+                            } else {
+                                "密码错误"
+                            }
+                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                        }
+
+                        is PinAuthResult.Locked -> {
+                            Toast.makeText(
+                                context,
+                                "已锁定，请 ${result.remainingSeconds} 秒后再试",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
                     }
-                )
+                }
             },
             onDismiss = { showRemovePinDialog = false }
         )
@@ -683,11 +702,13 @@ private fun SettingsCard(
 private fun PinInputDialog(
     title: String,
     isVerify: Boolean = false,
+    lockedSeconds: Int = 0,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    val isLocked = lockedSeconds > 0
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -695,18 +716,23 @@ private fun PinInputDialog(
         text = {
             Column {
                 Text(
-                    text = if (isVerify) "请输入当前密码" else "请输入 4 位数字密码",
+                    text = when {
+                        isLocked -> "已锁定，请 $lockedSeconds 秒后再试"
+                        isVerify -> "请输入当前密码"
+                        else -> "请输入 ${Constants.PIN_LENGTH} 位数字密码"
+                    },
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
                     value = pin,
-                    onValueChange = {
-                        if (it.length <= 4 && it.all { c -> c.isDigit() }) {
-                            pin = it
+                    onValueChange = { input ->
+                        if (!isLocked && input.length <= Constants.PIN_LENGTH && input.all { c -> c.isDigit() }) {
+                            pin = input
                             error = ""
                         }
                     },
+                    enabled = !isLocked,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                         keyboardType = KeyboardType.NumberPassword
@@ -720,12 +746,13 @@ private fun PinInputDialog(
         },
         confirmButton = {
             TextButton(
+                enabled = !isLocked,
                 onClick = {
-                    if (pin.length == 4) {
+                    if (pin.length == Constants.PIN_LENGTH) {
                         onConfirm(pin)
                         pin = ""
                     } else {
-                        error = "请输入 4 位数字"
+                        error = "请输入 ${Constants.PIN_LENGTH} 位数字"
                     }
                 }
             ) { Text("确定") }
