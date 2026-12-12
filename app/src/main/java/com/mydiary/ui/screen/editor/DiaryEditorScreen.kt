@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.BasicTextField
@@ -61,6 +62,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -278,15 +280,30 @@ fun DiaryEditorScreen(
                 fontWeight = FontWeight.Medium
             )
             Spacer(modifier = Modifier.height(8.dp))
+            // 导入的备份可能带着内置列表之外的心情（ImportUtils 不校验取值），这类值得补一个已选中的
+            // chip：否则用户在编辑页看不到当前心情，而 updateMood 是 toggle，点任何内置 chip 只会把它
+            // 覆盖掉，既留不住也清不掉。补进来的 chip 再点一次即可清除。
+            val moodOptions = Constants.MOODS + listOfNotNull(
+                state.mood.takeIf { it.isNotBlank() && it !in Constants.MOODS }
+            )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Constants.MOODS.forEach { mood ->
+                moodOptions.forEach { mood ->
                     FilterChip(
                         selected = state.mood == mood,
                         onClick = { viewModel.updateMood(mood) },
-                        label = { Text(mood, style = MaterialTheme.typography.titleLarge) }
+                        label = {
+                            Text(
+                                text = mood,
+                                style = MaterialTheme.typography.titleLarge,
+                                // 补进来的值可能是任意字符串，限制宽度并省略，避免撑破这一行
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 96.dp)
+                            )
+                        }
                     )
                 }
             }
@@ -300,15 +317,27 @@ fun DiaryEditorScreen(
                 fontWeight = FontWeight.Medium
             )
             Spacer(modifier = Modifier.height(8.dp))
+            // 天气同理：备份里的列表外取值同样要显示成已选中的 chip
+            val weatherOptions = Constants.WEATHERS + listOfNotNull(
+                state.weather.takeIf { it.isNotBlank() && it !in Constants.WEATHERS }
+            )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Constants.WEATHERS.forEach { weather ->
+                weatherOptions.forEach { weather ->
                     FilterChip(
                         selected = state.weather == weather,
                         onClick = { viewModel.updateWeather(weather) },
-                        label = { Text(weather, style = MaterialTheme.typography.titleLarge) }
+                        label = {
+                            Text(
+                                text = weather,
+                                style = MaterialTheme.typography.titleLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 96.dp)
+                            )
+                        }
                     )
                 }
             }
