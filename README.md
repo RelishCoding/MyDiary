@@ -99,6 +99,19 @@ View (Compose)  →  ViewModel  →  Repository  →  Room (SQLite)
 | diaryId | Long | 外键→diaries.id（级联删除） |
 | tagId | Long | 外键→tags.id（级联删除） |
 
+## 数据库迁移约定
+
+数据库已开启 schema 导出（`exportSchema = true`），每次构建会在 `app/schemas/com.mydiary.data.db.MyDiaryDatabase/` 下生成对应版本的 `<version>.json`，**该目录必须随代码一起提交**。
+
+修改表结构（加字段 / 加表 / 改索引）时必须同步完成以下四步：
+
+1. 修改实体后，把 `MyDiaryDatabase` 的 `version` 加 1；
+2. 在 `data/db/Migrations.kt` 新增 `MIGRATION_<旧版本>_<新版本>` 常量并写好 SQL；
+3. 把新常量加入 `Migrations.ALL`（已在 `AppModule` 中通过 `addMigrations` 注册）；
+4. 重新构建，提交 `app/schemas` 下新生成的 `<新版本>.json`。
+
+> 严禁使用 `fallbackToDestructiveMigration`：缺少迁移时应让问题第一时间暴露，而不是静默清空用户日记。
+
 ## 项目结构
 
 ```
@@ -106,7 +119,7 @@ app/src/main/java/com/mydiary/
 ├── MainActivity.kt           # 入口 Activity（含密码锁判断逻辑）
 ├── MyDiaryApp.kt             # Application 类 (Hilt)
 ├── data/
-│   ├── db/                   # Room: Entity, DAO, Database, DiaryWithTags
+│   ├── db/                   # Room: Entity, DAO, Database, Migrations, DiaryWithTags
 │   ├── repository/           # DiaryRepository 数据仓库
 │   └── settings/             # DataStore：密码、主题模式、主题颜色
 ├── di/                       # Hilt 依赖注入模块 (AppModule)

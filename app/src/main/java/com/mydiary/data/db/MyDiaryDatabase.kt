@@ -10,7 +10,8 @@ import androidx.room.RoomDatabase
         DiaryTagCrossRef::class
     ],
     version = 1,
-    exportSchema = false
+    // schema 会导出到 app/schemas 并随代码提交，用于比对表结构变更与编写迁移脚本
+    exportSchema = true
 )
 abstract class MyDiaryDatabase : RoomDatabase() {
     abstract fun diaryDao(): DiaryDao

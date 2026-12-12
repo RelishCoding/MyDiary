@@ -3,6 +3,7 @@ package com.mydiary.di
 import android.content.Context
 import androidx.room.Room
 import com.mydiary.data.db.DiaryDao
+import com.mydiary.data.db.Migrations
 import com.mydiary.data.db.MyDiaryDatabase
 import com.mydiary.data.db.TagDao
 import com.mydiary.data.repository.DiaryRepository
@@ -25,7 +26,10 @@ object AppModule {
             context,
             MyDiaryDatabase::class.java,
             MyDiaryDatabase.DATABASE_NAME
-        ).build()
+        )
+            // 显式注册迁移脚本；故意不加 fallbackToDestructiveMigration，避免丢数据
+            .addMigrations(*Migrations.ALL)
+            .build()
     }
 
     @Provides

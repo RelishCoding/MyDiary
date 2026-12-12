@@ -55,6 +55,16 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+
+    // 把导出的 Room schema 放进 androidTest assets，后续可用 MigrationTestHelper 校验迁移
+    sourceSets {
+        getByName("androidTest").assets.srcDir("$projectDir/schemas")
+    }
+}
+
+// Room schema 导出目录：每次修改实体后重新构建会生成 schemas/<version>.json，需随代码一起提交
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
