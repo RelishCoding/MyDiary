@@ -95,7 +95,7 @@ interface DiaryDao {
     fun getDiariesByTag(tagId: Long): Flow<List<DiaryWithTags>>
 
     @Query("SELECT COUNT(*) FROM diaries WHERE isDeleted = 0")
-    suspend fun getDiaryCount(): Int
+    fun getDiaryCount(): Flow<Int>
 
     @Transaction
     @Query("SELECT * FROM diaries WHERE isDeleted = 0 ORDER BY date DESC, updatedAt DESC")

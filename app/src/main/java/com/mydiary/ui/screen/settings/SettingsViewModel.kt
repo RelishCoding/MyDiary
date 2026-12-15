@@ -43,8 +43,9 @@ class SettingsViewModel @Inject constructor(
         .map { colorStr -> ThemeColor.fromValue(colorStr) }
         .stateIn(viewModelScope, SharingStarted.Lazily, ThemeColor.PURPLE)
 
-    private val _diaryCount = MutableStateFlow(0)
-    val diaryCount: StateFlow<Int> = _diaryCount.asStateFlow()
+    /** 未删除日记的篇数。Room 的 Flow 在 diaries 表变动时会重发，新建 / 删除 / 从回收站恢复后不用手动刷新 */
+    val diaryCount: StateFlow<Int> = repository.getDiaryCount()
+        .stateIn(viewModelScope, SharingStarted.Lazily, 0)
 
     val trashCount: StateFlow<Int> = repository.getTrashedCount()
         .stateIn(viewModelScope, SharingStarted.Lazily, 0)
@@ -62,12 +63,6 @@ class SettingsViewModel @Inject constructor(
 
     private val _exportMessage = MutableStateFlow<String?>(null)
     val exportMessage: StateFlow<String?> = _exportMessage.asStateFlow()
-
-    init {
-        viewModelScope.launch {
-            _diaryCount.value = repository.getDiaryCount()
-        }
-    }
 
     fun setPin(pin: String) {
         viewModelScope.launch {
@@ -93,12 +88,6 @@ class SettingsViewModel @Inject constructor(
 
     fun clearExportMessage() {
         _exportMessage.value = null
-    }
-
-    fun refreshCount() {
-        viewModelScope.launch {
-            _diaryCount.value = repository.getDiaryCount()
-        }
     }
 
     fun setThemeMode(mode: ThemeMode) {

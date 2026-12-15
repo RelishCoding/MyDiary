@@ -13,7 +13,7 @@ import com.mydiary.BuildConfig
 /**
  * 「关于」分组：日记统计入口（P4-5 从 SettingsScreen.kt 拆出）。
  *
- * 日记篇数走 ViewModel 的流，导入备份后 [SettingsViewModel.refreshCount] 刷新时会跟着更新。
+ * 日记篇数走 Room 的响应式流，新建 / 删除 / 从回收站恢复 / 导入备份后都会自动更新。
  */
 @Composable
 fun DiaryStatsSection(

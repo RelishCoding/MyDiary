@@ -108,7 +108,7 @@ class DiaryRepository(
     fun getTrashedCount(): Flow<Int> =
         diaryDao.getTrashedCount()
 
-    suspend fun getDiaryCount(): Int =
+    fun getDiaryCount(): Flow<Int> =
         diaryDao.getDiaryCount()
 
     // ── Tag operations ─────────────────────────────────────
