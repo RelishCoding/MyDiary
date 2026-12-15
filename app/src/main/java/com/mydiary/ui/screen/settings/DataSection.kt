@@ -4,6 +4,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -167,43 +168,63 @@ fun DataSection(
                 containerColor = MaterialTheme.colorScheme.surfaceVariant
             )
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(16.dp)
             ) {
-                Icon(
-                    Icons.Default.CalendarMonth,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.width(16.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "导出范围",
-                        style = MaterialTheme.typography.bodyLarge
+                // 第一行：标题 + 当前范围文案。范围文案独占整行宽度，
+                // 两个日期都选中后不会被右侧按钮挤成竖排
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.CalendarMonth,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
                     )
-                    Text(
-                        text = rangeLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "导出范围",
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        Text(
+                            text = rangeLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                    }
+                    if (exportFromDate != null || exportToDate != null) {
+                        IconButton(onClick = { exportViewModel.clearDateRange() }) {
+                            Icon(
+                                Icons.Default.Clear,
+                                contentDescription = "清除范围",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
                 }
-                OutlinedButton(onClick = { showFromDatePicker = true }) {
-                    Text(exportFromDate?.let { DateUtils.formatShortDisplay(it) } ?: "起")
-                }
-                Spacer(modifier = Modifier.width(4.dp))
-                OutlinedButton(onClick = { showToDatePicker = true }) {
-                    Text(exportToDate?.let { DateUtils.formatShortDisplay(it) } ?: "止")
-                }
-                if (exportFromDate != null || exportToDate != null) {
-                    Spacer(modifier = Modifier.width(4.dp))
-                    IconButton(onClick = { exportViewModel.clearDateRange() }) {
-                        Icon(
-                            Icons.Default.Clear,
-                            contentDescription = "清除范围",
-                            tint = MaterialTheme.colorScheme.error
+                Spacer(modifier = Modifier.height(12.dp))
+                // 第二行：起止日期按钮平分宽度，左右对齐到卡片边缘
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { showFromDatePicker = true },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = exportFromDate?.let { DateUtils.formatShortDisplay(it) }
+                                ?: "起始日期"
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { showToDatePicker = true },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = exportToDate?.let { DateUtils.formatShortDisplay(it) }
+                                ?: "截止日期"
                         )
                     }
                 }
