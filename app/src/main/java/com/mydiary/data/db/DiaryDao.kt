@@ -34,6 +34,16 @@ interface DiaryDao {
     @Query("DELETE FROM diaries WHERE isDeleted = 1")
     suspend fun emptyTrash()
 
+    /**
+     * 自动清理（P2-3）：彻底删除移入回收站时间早于 [cutoff] 的日记，返回实际删除的篇数。
+     *
+     * 只作用于回收站（`isDeleted = 1`），正常日记永远不会被这条 SQL 碰到；
+     * `deletedAt IS NULL` 的行也跳过——软删除时总会写入时间戳，出现 NULL 只可能是异常数据，
+     * 无法判断年龄的日记宁可留着也不能误删。
+     */
+    @Query("DELETE FROM diaries WHERE isDeleted = 1 AND deletedAt IS NOT NULL AND deletedAt < :cutoff")
+    suspend fun deleteTrashedBefore(cutoff: Long): Int
+
     @Transaction
     @Query("SELECT * FROM diaries WHERE isDeleted = 1 ORDER BY deletedAt DESC")
     fun getTrashedDiariesWithTags(): Flow<List<DiaryWithTags>>

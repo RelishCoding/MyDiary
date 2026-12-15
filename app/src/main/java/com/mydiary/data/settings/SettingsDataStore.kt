@@ -26,6 +26,7 @@ class SettingsDataStore(private val context: Context) {
         private val THEME_COLOR = stringPreferencesKey("theme_color")
         private val AUTO_LOCK_DELAY_SECONDS = intPreferencesKey("auto_lock_delay_seconds")
         private val SCREEN_SECURE = booleanPreferencesKey("screen_secure")
+        private val TRASH_RETENTION_DAYS = intPreferencesKey("trash_retention_days")
 
         /**
          * 草稿按日记分槽：已有日记用 draft_<id>，新建日记统一用 draft_new。
@@ -96,6 +97,19 @@ class SettingsDataStore(private val context: Context) {
         context.dataStore.edit { prefs -> prefs[SCREEN_SECURE] = enabled }
     }
 
+    // ── 回收站保留时长（P2-3）──────────────────────────────
+
+    val trashRetentionDays: Flow<Int> = context.dataStore.data.map {
+        it[TRASH_RETENTION_DAYS] ?: TrashRetention.THIRTY.days
+    }
+
+    suspend fun getTrashRetentionDays(): Int =
+        context.dataStore.data.first()[TRASH_RETENTION_DAYS] ?: TrashRetention.THIRTY.days
+
+    suspend fun setTrashRetentionDays(days: Int) {
+        context.dataStore.edit { prefs -> prefs[TRASH_RETENTION_DAYS] = days }
+    }
+
     // ── 编辑器草稿 ───────────────────────────────────────────
 
     suspend fun getDraft(diaryId: Long): String? = context.dataStore.data.first()[draftKey(diaryId)]
@@ -151,5 +165,24 @@ enum class AutoLockDelay(val seconds: Int, val label: String) {
     companion object {
         fun fromSeconds(seconds: Int): AutoLockDelay =
             entries.firstOrNull { it.seconds == seconds } ?: ONE_MINUTE
+    }
+}
+
+/**
+ * 回收站保留时长（P2-3）。移入回收站超过 [days] 天的日记会在下次 App 启动
+ * 或进入回收站页面时被彻底删除。
+ *
+ * [NEVER] 的 [days] 为 0，表示不自动清理，回收站里的日记一直保留到用户手动清空。
+ */
+enum class TrashRetention(val days: Int, val label: String) {
+    SEVEN(7, "7 天"),
+    THIRTY(30, "30 天"),
+    NINETY(90, "90 天"),
+    NEVER(0, "从不自动清理");
+
+    companion object {
+        /** 读不到或读到未知值时一律回落到 30 天，与清单里的默认保留期一致 */
+        fun fromDays(days: Int): TrashRetention =
+            entries.firstOrNull { it.days == days } ?: THIRTY
     }
 }

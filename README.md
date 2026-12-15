@@ -21,6 +21,7 @@
 - **草稿自动保存**：停止输入 0.8 秒后把当前内容写入本地草稿；进程被杀或意外退出后重新打开同一篇日记会自动恢复，并提示「已恢复上次未保存的草稿」可一键丢弃
 - **多格式导出**：支持导出为 TXT、Word、PDF、JSON、Markdown 五种格式，可自定义导出日期范围；导出过程有进度条并可中途取消；Word 的日期标题色跟随当前主题配色
 - **备份导入**：从本 APP 导出的 JSON 备份文件恢复日记，自动去重（完全重复的日记跳过），缺失标签自动创建；导入过程有进度条并可中途取消（取消即整体回滚）
+- **回收站**：删除的日记先移入回收站，可恢复、彻底删除或清空；超过保留期（默认 30 天，可选 7 / 30 / 90 天 / 从不）的日记在下次打开 APP 或进入回收站时自动彻底删除，每篇会显示剩余天数
 
 ## 技术栈
 
@@ -74,7 +75,7 @@ View (Compose)  →  ViewModel  →  Repository  →  Room (SQLite)
 .\gradlew.bat :app:testDebugUnitTest --console=plain
 ```
 
-当前只覆盖纯函数逻辑，共 83 条用例：
+当前只覆盖纯函数逻辑，共 95 条用例：
 
 | 测试类 | 覆盖内容 |
 | --- | --- |
@@ -84,6 +85,7 @@ View (Compose)  →  ViewModel  →  Repository  →  Room (SQLite)
 | `SecurityUtilsTest` | PIN 哈希格式与盐随机、校验、旧版 SHA-256 兼容、损坏的存储值 |
 | `HighlightedTextTest` | 搜索片段截取与前后省略号 |
 | `StatisticsCalculatorTest` | 心情 / 天气与标签分布的排序、字数口径、连续写作、热力图计数转换 |
+| `TrashCleanupTest` | 回收站过期清理的阈值与剩余天数换算、保留时长还原 |
 
 两点说明：
 
@@ -126,6 +128,7 @@ Android Lint 由 AGP 自带，不需要额外插件：
 - **密码哈希 / 主题设置**：DataStore 偏好文件。PIN 以 `PBKDF2-HMAC-SHA256` + 16 字节随机盐哈希存储（格式 `pbkdf2$<算法>$<迭代次数>$<盐>$<哈希>`）；旧版无盐 SHA-256 会在验证通过后自动升级为新格式
 - **PIN 失败计数与冷却截止时间**：同样存在 DataStore，杀进程重开不会重置
 - **自动上锁宽限期 / 防截图开关**：存在 DataStore；上锁判断用时间戳比对（记录退到后台的时刻），不依赖计时器
+- **回收站保留时长**：存在 DataStore（默认 30 天，0 表示从不自动清理）
 - **编辑器草稿**：存在 DataStore，按日记分槽（`draft_<id>` / `draft_new`），内容为编辑器快照的 JSON；保存 / 放弃 / 删除时清除
 - **无任何网络请求**：应用不包含任何联网代码
 
@@ -144,6 +147,8 @@ Android Lint 由 AGP 自带，不需要额外插件：
 | weather | String | 天气 emoji |
 | createdAt | Long | 创建时间戳 |
 | updatedAt | Long | 更新时间戳 |
+| isDeleted | Boolean | 软删除标记，1 表示已移入回收站 |
+| deletedAt | Long? | 移入回收站的时间戳，未删除为 null |
 
 ### tags 表
 | 字段 | 类型 | 说明 |
@@ -181,7 +186,7 @@ app/src/main/java/com/mydiary/
 ├── MyDiaryApp.kt             # Application 类 (Hilt)
 ├── data/
 │   ├── db/                   # Room: Entity, DAO, Database, Migrations, DiaryWithTags, StatisticsRows / TagWithCount（聚合查询的投影行）
-│   ├── repository/           # DiaryRepository 数据仓库
+│   ├── repository/           # DiaryRepository 数据仓库 + TrashCleaner（回收站过期清理）
 │   └── settings/             # DataStore（密码、主题）+ PinAuthenticator（校验、冷却、旧哈希升级）
 ├── di/                       # Hilt 依赖注入模块 (AppModule)
 ├── ui/
@@ -196,6 +201,7 @@ app/src/main/java/com/mydiary/
 │       ├── tags/             # 标签列表 + 标签下的日记列表
 │       ├── statistics/       # 日记统计（总数、连续写作、字数、心情/天气/标签分布、年度热力图、日期范围筛选；聚合在 DAO 的 SQL 里，排序与字数统计在 StatisticsCalculator）
 │       ├── settings/         # 设置：SettingsScreen 只做顶栏与分组组装，外观 / 关于 / 隐私 / 数据 / MyDiary 五个分组各一个文件，共用的标题与卡片在 SettingsComponents.kt
+│       ├── trash/            # 回收站：恢复 / 彻底删除 / 清空，保留时长设置与剩余天数提示
 │       └── lock/             # 密码锁界面（全屏 Dialog 叠在导航之上，保留编辑中的草稿）
 └── util/
     ├── Constants.kt          # 常量定义
@@ -203,10 +209,11 @@ app/src/main/java/com/mydiary/
     ├── ExportUtils.kt        # 五种格式导出实现（TXT/Word/PDF/JSON/Markdown），统一入口 + 流式写 + 进度回调，JSON 带 schemaVersion，Word 标题色跟随主题
     ├── ImportUtils.kt        # JSON 备份解析与校验（新版带版本结构 + 旧版纯数组兼容）
     ├── PinLockout.kt         # PIN 连续错误的冷却策略（阈值、递增时长）
+    ├── TrashCleanup.kt       # 回收站过期清理的阈值与剩余天数换算（纯函数）
     └── SecurityUtils.kt      # PIN 码哈希（PBKDF2）与验证，兼容旧版 SHA-256
 
 app/src/test/java/com/mydiary/  # 纯 JVM 单测（不需要设备）
-├── util/                    # DateUtils、ImportUtils、ExportUtils、SecurityUtils
+├── util/                    # DateUtils、ImportUtils、ExportUtils、SecurityUtils、TrashCleanup
 └── ui/                      # HighlightedText 片段截取、统计排序与字数算法
 ```
 

@@ -95,6 +95,13 @@ class DiaryRepository(
     suspend fun emptyTrash() =
         diaryDao.emptyTrash()
 
+    /**
+     * 自动清理（P2-3）：彻底删除早于 [cutoff] 移入回收站的日记，返回删除篇数。
+     * 阈值由调用方算（见 [com.mydiary.util.TrashCleanup]），这里只负责执行。
+     */
+    suspend fun purgeTrashBefore(cutoff: Long): Int =
+        diaryDao.deleteTrashedBefore(cutoff)
+
     fun getTrashedDiaries(): Flow<List<DiaryWithTags>> =
         diaryDao.getTrashedDiariesWithTags()
 
