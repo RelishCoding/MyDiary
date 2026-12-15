@@ -4,13 +4,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -23,12 +29,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -114,7 +123,14 @@ private fun LockScreenContent(
                 text = "请输入密码",
                 style = MaterialTheme.typography.titleLarge
             )
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(16.dp))
+
+            LockMessage(
+                message = when {
+                    isLocked -> "已锁定，请 $remainingLockSeconds 秒后再试"
+                    else -> errorMessage
+                }
+            )
 
             OutlinedTextField(
                 value = pin,
@@ -148,16 +164,54 @@ private fun LockScreenContent(
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 isError = isLocked || errorMessage != null,
-                supportingText = when {
-                    isLocked -> ({ Text("已锁定，请 $remainingLockSeconds 秒后再试") })
-                    errorMessage != null -> ({ Text(errorMessage!!) })
-                    else -> null
-                },
                 singleLine = true,
                 modifier = Modifier
-                    .size(width = 200.dp, height = 80.dp)
+                    .width(200.dp)
                     .focusRequester(focusRequester)
             )
+        }
+    }
+}
+
+/**
+ * 错误与锁定提示。
+ *
+ * 放在输入框上方，而不是 OutlinedTextField 的 supportingText：supportingText 紧贴输入框
+ * 底部，键盘弹出后正好被 IME 挡住，用户只能看到输入框变红。宽度固定、最小高度固定，
+ * 倒计时秒数变化时提示块不会抖，输入框也不会上下跳。
+ */
+@Composable
+private fun LockMessage(message: String?) {
+    Box(
+        modifier = Modifier.heightIn(min = 64.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (message != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .width(280.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.errorContainer)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Warning,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp),
+                    tint = MaterialTheme.colorScheme.error
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+            }
         }
     }
 }
