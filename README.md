@@ -100,9 +100,11 @@ View (Compose)  →  ViewModel  →  Repository  →  Room (SQLite)
 
 失败时会把 `app/build/reports/tests/testDebugUnitTest` 打包成 artifact，便于下载查看失败用例；同一分支上的新提交会取消上一次还没跑完的构建。
 
-两点注意：
+几点注意：
 
 - 仓库里的 `local.properties` 被 gitignore，CI 直接用 GitHub 托管 runner 预装的 Android SDK（`ANDROID_HOME`）。这里**不用** `android-actions/setup-android`：它内部会执行 `sdkmanager tools`，而新版 cmdline-tools 已不再提供 `tools` 包，会报 `Failed to find package 'tools'` 并以退出码 1 结束。
+- `gradlew` 在仓库里记录为可执行（100755），workflow 检出后还会再 `chmod +x gradlew` 兜底——Windows 上重新生成 wrapper 容易把执行位丢回 100644。
+- `settings.gradle.kts` 里的阿里云镜像只在本地生效：GitHub Actions 会注入 `CI=true`，此时跳过镜像、只用官方仓库解析插件与依赖（海外 runner 访问 `maven.aliyun.com` 不稳定，会让插件解析整体失败）。
 - Gradle Wrapper 的 `distributionUrl` 指向腾讯云镜像（本地加速用），CI 会在 runner 上先把它改回 `services.gradle.org` 再构建——只改工作副本，不影响仓库配置与本地下载速度。
 
 ## 数据存储说明
