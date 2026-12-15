@@ -32,10 +32,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mydiary.ui.components.DiaryCard
 import com.mydiary.ui.components.EmptyState
 
+/**
+ * @param onDiaryClick 点击某条搜索结果，参数为日记 id 与当前关键词。
+ * 关键词会带进阅读页，让正文里的匹配处也能高亮并逐处跳转。
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(
-    onDiaryClick: (Long) -> Unit,
+    onDiaryClick: (Long, String) -> Unit,
     viewModel: SearchViewModel = hiltViewModel()
 ) {
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -118,7 +122,7 @@ fun SearchScreen(
                     items(results.items, key = { it.diary.id }) { diaryWithTags ->
                         DiaryCard(
                             diaryWithTags = diaryWithTags,
-                            onClick = { onDiaryClick(diaryWithTags.diary.id) },
+                            onClick = { onDiaryClick(diaryWithTags.diary.id, keyword) },
                             searchKeyword = keyword
                         )
                     }

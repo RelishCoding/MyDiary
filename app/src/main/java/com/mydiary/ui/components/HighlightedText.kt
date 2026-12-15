@@ -85,28 +85,60 @@ internal fun extractSnippet(
 /**
  * 把整段文本中所有匹配的关键词用高亮 SpanStyle 标注，返回 [AnnotatedString]。
  * 不做片段截取，适合标题这类不宜截断的短文本；正文片段请用 [HighlightedText]。
+ *
+ * @param activeMatchIndex 需要强调的那一处匹配在全部匹配中的序号（从 0 开始），
+ * 传 -1（默认）表示所有匹配用同一种样式。阅读页用它标出当前定位到的那一处。
  */
 @Composable
-fun highlightKeyword(text: String, keyword: String): AnnotatedString =
+fun highlightKeyword(
+    text: String,
+    keyword: String,
+    activeMatchIndex: Int = -1
+): AnnotatedString =
     buildHighlightedString(
         text = text,
         keyword = keyword,
         prefixEllipsis = false,
-        suffixEllipsis = false
+        suffixEllipsis = false,
+        activeMatchIndex = activeMatchIndex
     )
+
+/**
+ * 找出 [text] 中所有匹配 [keyword] 的字符区间，按出现顺序返回，大小写不敏感。
+ *
+ * 匹配不重叠：上一次匹配结束后才继续找下一处，所以「aaa」里找「aa」只会得到一处。
+ * 关键词为空或没有匹配时返回空列表。纯函数，阅读页用它算出可跳转的匹配位置。
+ */
+internal fun findKeywordMatches(text: String, keyword: String): List<IntRange> {
+    if (keyword.isBlank()) return emptyList()
+
+    val matches = mutableListOf<IntRange>()
+    var cursor = 0
+    while (cursor <= text.length - keyword.length) {
+        val match = text.indexOf(keyword, startIndex = cursor, ignoreCase = true)
+        if (match < 0) break
+        matches.add(match until (match + keyword.length))
+        cursor = match + keyword.length
+    }
+    return matches
+}
 
 /**
  * 将文本中所有匹配的关键词用高亮 SpanStyle 标注，返回 [AnnotatedString]。
  * 前后省略号以较暗颜色显示。
+ *
+ * @param activeMatchIndex 需要用强调样式标出的那一处匹配的序号，-1 表示不区分。
  */
 @Composable
 private fun buildHighlightedString(
     text: String,
     keyword: String,
     prefixEllipsis: Boolean,
-    suffixEllipsis: Boolean
+    suffixEllipsis: Boolean,
+    activeMatchIndex: Int = -1
 ): AnnotatedString {
     val highlightColor = MaterialTheme.colorScheme.primary
+    val activeContentColor = MaterialTheme.colorScheme.onPrimary
     val ellipsisColor = MaterialTheme.colorScheme.outline
 
     return buildAnnotatedString {
@@ -120,26 +152,34 @@ private fun buildHighlightedString(
             append(text)
         } else {
             var cursor = 0
-            while (cursor < text.length) {
-                val match = text.indexOf(keyword, startIndex = cursor, ignoreCase = true)
-                if (match < 0) {
-                    append(text.substring(cursor))
-                    break
-                }
+            findKeywordMatches(text, keyword).forEachIndexed { index, range ->
                 // 普通部分
-                append(text.substring(cursor, match))
-                // 高亮部分
-                withStyle(
-                    SpanStyle(
-                        color = highlightColor,
-                        fontWeight = FontWeight.Bold,
-                        background = highlightColor.copy(alpha = 0.15f)
-                    )
-                ) {
-                    append(text.substring(match, match + keyword.length))
+                append(text.substring(cursor, range.first))
+                // 高亮部分：当前定位到的那一处用实心底色，其余用淡底色
+                if (index == activeMatchIndex) {
+                    withStyle(
+                        SpanStyle(
+                            color = activeContentColor,
+                            fontWeight = FontWeight.Bold,
+                            background = highlightColor
+                        )
+                    ) {
+                        append(text.substring(range.first, range.last + 1))
+                    }
+                } else {
+                    withStyle(
+                        SpanStyle(
+                            color = highlightColor,
+                            fontWeight = FontWeight.Bold,
+                            background = highlightColor.copy(alpha = 0.15f)
+                        )
+                    ) {
+                        append(text.substring(range.first, range.last + 1))
+                    }
                 }
-                cursor = match + keyword.length
+                cursor = range.last + 1
             }
+            append(text.substring(cursor))
         }
 
         if (suffixEllipsis) {

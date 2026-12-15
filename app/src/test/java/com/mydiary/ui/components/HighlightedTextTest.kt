@@ -76,4 +76,45 @@ class HighlightedTextTest {
         assertFalse(snippet.prefixEllipsis)
         assertFalse(snippet.suffixEllipsis)
     }
+
+    @Test
+    fun `关键词为空时没有匹配`() {
+        assertTrue(findKeywordMatches("完整正文", "").isEmpty())
+        assertTrue(findKeywordMatches("完整正文", "   ").isEmpty())
+    }
+
+    @Test
+    fun `没有匹配或关键词比文本长时返回空列表`() {
+        assertTrue(findKeywordMatches("hello world", "zzz").isEmpty())
+        assertTrue(findKeywordMatches("ab", "abc").isEmpty())
+    }
+
+    @Test
+    fun `单处匹配返回对应区间`() {
+        assertEquals(listOf(2 until 4), findKeywordMatches("今天天气很好", "天气"))
+    }
+
+    @Test
+    fun `多处匹配按出现顺序全部返回`() {
+        // "KEY 中间 KEY 结尾 KEY"：三处分别从下标 0、7、14 开始
+        val matches = findKeywordMatches("KEY 中间 KEY 结尾 KEY", "KEY")
+        assertEquals(listOf(0 until 3, 7 until 10, 14 until 17), matches)
+    }
+
+    @Test
+    fun `匹配区间忽略大小写`() {
+        assertEquals(listOf(6 until 9), findKeywordMatches("Hello KEY hello", "key"))
+    }
+
+    @Test
+    fun `相邻匹配不重叠`() {
+        assertEquals(listOf(0 until 3, 3 until 6), findKeywordMatches("KEYKEY", "KEY"))
+        // 「aaa」里找「aa」只算一处：上一处匹配结束后才继续找
+        assertEquals(listOf(0 until 2), findKeywordMatches("aaa", "aa"))
+    }
+
+    @Test
+    fun `匹配可以落在文本结尾`() {
+        assertEquals(listOf(3 until 6), findKeywordMatches("abcKEY", "KEY"))
+    }
 }

@@ -81,21 +81,28 @@ fun MyDiaryNavigation(navController: NavHostController) {
                     navArgument(Screen.Viewer.ARG_DIARY_ID) {
                         type = NavType.LongType
                         defaultValue = -1L
+                    },
+                    navArgument(Screen.Viewer.ARG_KEYWORD) {
+                        type = NavType.StringType
+                        defaultValue = ""
                     }
                 )
-            ) {
+            ) { backStackEntry ->
+                // 从搜索页进来时带关键词，阅读页据此高亮；其它入口为空
+                val keyword = backStackEntry.arguments?.getString(Screen.Viewer.ARG_KEYWORD).orEmpty()
                 DiaryViewerScreen(
                     onBack = { navController.popBackStack() },
                     onEdit = { diaryId ->
                         navController.navigate(Screen.Editor.createRoute(diaryId = diaryId))
-                    }
+                    },
+                    keyword = keyword
                 )
             }
 
             composable(Screen.Search.route) {
                 SearchScreen(
-                    onDiaryClick = { diaryId ->
-                        navController.navigate(Screen.Viewer.createRoute(diaryId = diaryId))
+                    onDiaryClick = { diaryId, keyword ->
+                        navController.navigate(Screen.Viewer.createRoute(diaryId = diaryId, keyword = keyword))
                     }
                 )
             }
