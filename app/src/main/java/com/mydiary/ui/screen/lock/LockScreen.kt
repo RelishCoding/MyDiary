@@ -9,11 +9,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Warning
@@ -105,10 +108,17 @@ private fun LockScreenContent(
         modifier = Modifier
             .fillMaxSize()
             // Dialog 窗口背景是透明的，必须自己铺一层不透明底色，否则会透出下面的日记
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background)
+            // 键盘弹出时把整块内容顶到键盘上方：居中布局下输入框正好落在键盘区域里，
+            // 会被完全挡住，而 Dialog 窗口本身不会随 IME 调整大小
+            .imePadding(),
         contentAlignment = Alignment.Center
     ) {
         Column(
+            modifier = Modifier
+                .fillMaxSize()
+                // 屏幕很矮或系统字体放大时内容会超出可视区，留一层滚动兜底
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -121,7 +131,9 @@ private fun LockScreenContent(
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = "请输入密码",
-                style = MaterialTheme.typography.titleLarge
+                style = MaterialTheme.typography.titleLarge,
+                // Dialog 的内容不经过 Surface，LocalContentColor 仍是默认黑色，深色主题下看不清
+                color = MaterialTheme.colorScheme.onBackground
             )
             Spacer(modifier = Modifier.height(16.dp))
 
