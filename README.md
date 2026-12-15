@@ -90,15 +90,26 @@ View (Compose)  →  ViewModel  →  Repository  →  Room (SQLite)
 - `android.jar` 里的 `org.json` 是抛异常的桩实现，所以测试额外依赖了真实的 `org.json:json`。
 - 为了能直接测，导出与统计里与 Android 无关的纯逻辑用 `internal` 而不是 `private`（`ExportUtils` 的文本写出、`StatisticsCalculator`）。统计的聚合本身已下推到 DAO 的 SQL，不在这层，所以 SQL 部分要靠仪器测试才能覆盖。
 
+## 静态检查
+
+Android Lint 由 AGP 自带，不需要额外插件：
+
+```powershell
+.\gradlew.bat :app:lintDebug --console=plain
+```
+
+报告在 `app/build/reports/lint-results-debug.html`（同时生成 `.xml` 与 `.txt`）。`app/build.gradle.kts` 的 `lint` 块里 `abortOnError = true`、`warningsAsErrors = false`——只有 error 级别会让构建失败，警告只列在报告里。个别定向忽略写在 `app/lint.xml`。
+
 ## 持续集成
 
 `.github/workflows/ci.yml` 在 push 到 `master`、对 `master` 提 PR、以及手动触发时自动跑：
 
 1. 安装 JDK 17（temurin，带 Gradle 缓存）；用 runner 预装的 Android SDK 补装 `platforms;android-35` 与 `build-tools;35.0.0` 并接受许可；
 2. `./gradlew :app:assembleDebug` —— 确保 debug APK 能完整打包；
-3. `./gradlew :app:testDebugUnitTest` —— 跑全部纯 JVM 单测。
+3. `./gradlew :app:testDebugUnitTest` —— 跑全部纯 JVM 单测；
+4. `./gradlew :app:lintDebug` —— 跑 Android Lint 静态检查（当前报告为 `No issues found.`）。
 
-失败时会把 `app/build/reports/tests/testDebugUnitTest` 打包成 artifact，便于下载查看失败用例；同一分支上的新提交会取消上一次还没跑完的构建。
+失败时会把 `app/build/reports/tests/testDebugUnitTest` 与 `app/build/reports/lint-results-debug.*` 打包成 artifact，便于下载查看失败用例与 lint 报告；同一分支上的新提交会取消上一次还没跑完的构建。
 
 几点注意：
 
@@ -163,7 +174,7 @@ View (Compose)  →  ViewModel  →  Repository  →  Room (SQLite)
 ## 项目结构
 
 ```
-.github/workflows/ci.yml   # GitHub Actions：assembleDebug + 单元测试
+.github/workflows/ci.yml   # GitHub Actions：assembleDebug + 单元测试 + lint
 
 app/src/main/java/com/mydiary/
 ├── MainActivity.kt           # 入口 Activity（自动上锁生命周期监听、锁屏叠层、防截图窗口标记）

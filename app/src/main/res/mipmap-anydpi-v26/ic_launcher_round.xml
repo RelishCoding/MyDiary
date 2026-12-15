@@ -2,4 +2,6 @@
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/purple_500" />
     <foreground android:drawable="@drawable/ic_launcher_foreground" />
+    <!-- Android 13+ 的主题图标（跟随系统壁纸配色）；缺失时 lint 报 MonochromeLauncherIcon -->
+    <monochrome android:drawable="@drawable/ic_launcher_foreground" />
 </adaptive-icon>

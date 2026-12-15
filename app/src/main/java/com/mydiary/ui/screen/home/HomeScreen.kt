@@ -13,9 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,7 +65,7 @@ fun HomeScreen(
                     IconButton(onClick = { viewModel.toggleViewMode() }) {
                         Icon(
                             imageVector = when (viewMode) {
-                                HomeViewMode.CALENDAR -> Icons.Default.List
+                                HomeViewMode.CALENDAR -> Icons.AutoMirrored.Filled.List
                                 HomeViewMode.LIST -> Icons.Default.CalendarMonth
                             },
                             contentDescription = "切换视图"

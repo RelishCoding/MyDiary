@@ -62,6 +62,17 @@ android {
     sourceSets {
         getByName("androidTest").assets.srcDir("$projectDir/schemas")
     }
+
+    // 静态检查（P4-8）。默认只出 HTML，加上 XML 便于统计与在 CI 里留存
+    lint {
+        // 定向忽略个别检查项，见 lint.xml 里的说明
+        lintConfig = file("lint.xml")
+        xmlReport = true
+        htmlReport = true
+        // 只有 error 级别会中断构建；新增警告先记在清单里，逐步清理
+        warningsAsErrors = false
+        abortOnError = true
+    }
 }
 
 // Room schema 导出目录：每次修改实体后重新构建会生成 schemas/<version>.json，需随代码一起提交

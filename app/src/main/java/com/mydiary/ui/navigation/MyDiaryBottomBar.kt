@@ -1,8 +1,8 @@
 package com.mydiary.ui.navigation
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -27,7 +27,7 @@ fun MyDiaryBottomBar(
     val items = listOf(
         BottomNavItem(Screen.Home, "日记", Icons.Default.CalendarMonth),
         BottomNavItem(Screen.Search, "搜索", Icons.Default.Search),
-        BottomNavItem(Screen.Tags, "标签", Icons.Default.MenuBook),
+        BottomNavItem(Screen.Tags, "标签", Icons.AutoMirrored.Filled.MenuBook),
         BottomNavItem(Screen.Settings, "设置", Icons.Default.Settings)
     )
 

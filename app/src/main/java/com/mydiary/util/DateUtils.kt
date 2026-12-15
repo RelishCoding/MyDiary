@@ -12,8 +12,6 @@ object DateUtils {
     private val dateFormatter = DateTimeFormatter.ofPattern(Constants.DATE_FORMAT_PATTERN)
     private val displayFormatter = DateTimeFormatter.ofPattern(Constants.DATE_DISPLAY_PATTERN)
     private val displayShortFormatter = DateTimeFormatter.ofPattern(Constants.DATE_DISPLAY_SHORT_PATTERN)
-    private val timeFormatter = SimpleDateFormat(Constants.TIME_FORMAT_PATTERN, Locale.getDefault())
-    private val dateTimeFormatter = SimpleDateFormat(Constants.DATE_TIME_FORMAT_PATTERN, Locale.getDefault())
 
     fun today(): String = LocalDate.now().format(dateFormatter)
 
@@ -54,10 +52,19 @@ object DateUtils {
         }
     }
 
-    fun formatTime(timestamp: Long): String = timeFormatter.format(Date(timestamp))
+    /**
+     * 时间戳 → "HH:mm"。
+     *
+     * 格式化器不缓存成字段：`Locale.getDefault()` 取的是进程启动时的值，缓存后用户运行中改系统语言
+     * 格式不会跟着变（lint: ConstantLocale）。这两个函数只在列表与回收站展示时调用，频率很低，
+     * 每次新建的开销可以忽略。
+     */
+    fun formatTime(timestamp: Long): String =
+        SimpleDateFormat(Constants.TIME_FORMAT_PATTERN, Locale.getDefault()).format(Date(timestamp))
 
     /** 时间戳 → "yyyy-MM-dd HH:mm"，用于展示删除时间等精确到分钟的时刻 */
-    fun formatDateTime(timestamp: Long): String = dateTimeFormatter.format(Date(timestamp))
+    fun formatDateTime(timestamp: Long): String =
+        SimpleDateFormat(Constants.DATE_TIME_FORMAT_PATTERN, Locale.getDefault()).format(Date(timestamp))
 
     fun getMonthGrid(yearMonth: YearMonth): List<LocalDate?> {
         val firstDay = yearMonth.atDay(1)

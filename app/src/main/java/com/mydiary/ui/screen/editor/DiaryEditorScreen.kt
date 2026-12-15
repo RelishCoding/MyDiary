@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -531,7 +532,7 @@ private fun AutoScrollContentTextField(
     val scope = rememberCoroutineScope()
     var textFieldValue by remember { mutableStateOf(TextFieldValue(text)) }
     var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
-    var viewportHeightPx by remember { mutableStateOf(0) }
+    var viewportHeightPx by remember { mutableIntStateOf(0) }
 
     // Sync external text changes (e.g. from ViewModel) into the TextFieldValue
     LaunchedEffect(text) {

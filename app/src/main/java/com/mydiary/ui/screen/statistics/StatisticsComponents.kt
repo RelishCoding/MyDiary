@@ -31,8 +31,8 @@ import com.mydiary.ui.components.tagColor
 @Composable
 fun StatSectionTitle(
     title: String,
-    note: String? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    note: String? = null
 ) {
     Column(modifier = modifier) {
         Text(
@@ -141,8 +141,8 @@ fun TagStatRow(
 fun MetricCard(
     title: String,
     value: String,
-    caption: String? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    caption: String? = null
 ) {
     Card(
         modifier = modifier,

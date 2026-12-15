@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   build:
-    name: assembleDebug + 单元测试
+    name: assembleDebug + 单元测试 + lint
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -66,6 +66,11 @@ jobs:
       - name: 跑单元测试
         run: ./gradlew :app:testDebugUnitTest --console=plain --stacktrace
 
+      # 只有 error 级别会让这一步失败（app/build.gradle.kts 的 lint 块里 abortOnError = true、
+      # warningsAsErrors = false），警告会列在报告里但不阻断构建
+      - name: 跑 lint 静态检查
+        run: ./gradlew :app:lintDebug --console=plain --stacktrace
+
       # 只在失败时上传，排查失败用例用
       - name: 上传单元测试报告
         if: failure()
@@ -73,4 +78,12 @@ jobs:
         with:
           name: unit-test-report
           path: app/build/reports/tests/testDebugUnitTest
+          retention-days: 7
+
+      - name: 上传 lint 报告
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-report
+          path: app/build/reports/lint-results-debug.*
           retention-days: 7

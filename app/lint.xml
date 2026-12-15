@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!--
+      ObsoleteSdkInt 认为 minSdk = 26 时 mipmap-anydpi-v26 的 -v26 限定符是多余的，
+      建议把资源合并进 mipmap-anydpi。实测那样做会让资源合并阶段直接丢掉这两个图标，
+      链接时报 `resource mipmap/ic_launcher not found`：<adaptive-icon> 本身是 API 26 的元素，
+      目录必须带 -v26 才被识别。所以这里只忽略这一个目录，其他 ObsoleteSdkInt 提示照常生效。
+    -->
+    <issue id="ObsoleteSdkInt">
+        <ignore regexp="mipmap-anydpi-v26" />
+    </issue>
+</lint>
