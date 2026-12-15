@@ -16,9 +16,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -57,22 +59,18 @@ class ExportViewModel @Inject constructor(
     private val _toDate = MutableStateFlow<String?>(null)
     val toDate: StateFlow<String?> = _toDate.asStateFlow()
 
-    // 缓存全部日记，用于生成文件名时推断起止日期
-    private val _allDiaries = MutableStateFlow<List<com.mydiary.data.db.DiaryWithTags>>(emptyList())
-    val allDiaries: StateFlow<List<com.mydiary.data.db.DiaryWithTags>> = _allDiaries.asStateFlow()
+    /**
+     * 全部日记的日期（去重），生成文件名时用来推断起止日期。
+     *
+     * 走 Room 的 Flow：新建、删除、从回收站恢复后文件名里的日期跟着更新，
+     * 不用再靠导入成功后手动刷新。这里必须用 Eagerly——[generateFileName] 是同步读 `.value`，
+     * 没有订阅者时 Lazily 不会启动上游，日期会一直是空的。
+     */
+    val allDates: StateFlow<List<String>> = repository.getAllDates()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private var exportJob: Job? = null
     private var lastProgressAt = 0L
-
-    init {
-        refreshDiaries()
-    }
-
-    fun refreshDiaries() {
-        viewModelScope.launch {
-            _allDiaries.value = repository.getAllDiariesOnce()
-        }
-    }
 
     fun setFromDate(date: String?) { _fromDate.value = date }
     fun setToDate(date: String?) { _toDate.value = date }
@@ -86,7 +84,7 @@ class ExportViewModel @Inject constructor(
      * 未选起始/截止时，从实际日记数据中取最早/最晚日期填充。
      */
     fun generateFileName(format: ExportFormat): String {
-        return ExportUtils.generateFileName(format, _allDiaries.value, _fromDate.value, _toDate.value)
+        return ExportUtils.generateFileName(format, allDates.value, _fromDate.value, _toDate.value)
     }
 
     fun export(uri: Uri, format: ExportFormat) {

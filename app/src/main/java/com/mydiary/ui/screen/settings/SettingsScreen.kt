@@ -66,7 +66,6 @@ fun SettingsScreen(
         when (importResult) {
             is ImportResult.Success -> {
                 Toast.makeText(context, (importResult as ImportResult.Success).message, Toast.LENGTH_SHORT).show()
-                exportViewModel.refreshDiaries()
                 importViewModel.clearResult()
             }
             is ImportResult.Error -> {

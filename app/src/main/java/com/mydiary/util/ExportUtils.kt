@@ -465,9 +465,15 @@ object ExportUtils {
         }
     }
 
+    /**
+     * 生成导出文件名。
+     *
+     * [dates] 只需要日记日期（`yyyy-MM-dd`），按字符串比较即时间序，所以不用传整篇日记。
+     * 起始 / 截止都没选时，取其中最早 / 最晚的日期；都没有就写「空」。
+     */
     fun generateFileName(
         format: ExportFormat,
-        diaries: List<DiaryWithTags> = emptyList(),
+        dates: List<String> = emptyList(),
         fromDate: String? = null,
         toDate: String? = null
     ): String {
@@ -480,9 +486,9 @@ object ExportUtils {
             ExportFormat.MARKDOWN -> "md"
         }
         // 起始日期：优先用传入的，否则取日记中最早的
-        val start = fromDate ?: diaries.minByOrNull { it.diary.date }?.diary?.date
+        val start = fromDate ?: dates.minOrNull()
         // 截止日期：优先用传入的，否则取日记中最晚的
-        val end = toDate ?: diaries.maxByOrNull { it.diary.date }?.diary?.date
+        val end = toDate ?: dates.maxOrNull()
         val rangePart = when {
             start != null && end != null -> "${start.replace("-", "")}_${end.replace("-", "")}"
             else -> "空"

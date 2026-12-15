@@ -70,20 +70,20 @@ class ExportUtilsTest {
 
     @Test
     fun `generateFileName 用日记日期范围并带正确扩展名`() {
-        val diaries = listOf(entry(id = 1, date = "2026-01-03"), entry(id = 2, date = "2026-01-02"))
-        assertEquals("我的日记_20260102_20260103.txt", ExportUtils.generateFileName(ExportFormat.TXT, diaries))
-        assertEquals("我的日记_20260102_20260103.doc", ExportUtils.generateFileName(ExportFormat.WORD, diaries))
-        assertEquals("我的日记_20260102_20260103.pdf", ExportUtils.generateFileName(ExportFormat.PDF, diaries))
-        assertEquals("我的日记_20260102_20260103.json", ExportUtils.generateFileName(ExportFormat.JSON, diaries))
-        assertEquals("我的日记_20260102_20260103.md", ExportUtils.generateFileName(ExportFormat.MARKDOWN, diaries))
+        val dates = listOf("2026-01-03", "2026-01-02")
+        assertEquals("我的日记_20260102_20260103.txt", ExportUtils.generateFileName(ExportFormat.TXT, dates))
+        assertEquals("我的日记_20260102_20260103.doc", ExportUtils.generateFileName(ExportFormat.WORD, dates))
+        assertEquals("我的日记_20260102_20260103.pdf", ExportUtils.generateFileName(ExportFormat.PDF, dates))
+        assertEquals("我的日记_20260102_20260103.json", ExportUtils.generateFileName(ExportFormat.JSON, dates))
+        assertEquals("我的日记_20260102_20260103.md", ExportUtils.generateFileName(ExportFormat.MARKDOWN, dates))
     }
 
     @Test
     fun `generateFileName 优先用传入的日期范围`() {
-        val diaries = listOf(entry(date = "2026-01-03"))
+        val dates = listOf("2026-01-03")
         assertEquals(
             "我的日记_20251201_20251231.txt",
-            ExportUtils.generateFileName(ExportFormat.TXT, diaries, fromDate = "2025-12-01", toDate = "2025-12-31")
+            ExportUtils.generateFileName(ExportFormat.TXT, dates, fromDate = "2025-12-01", toDate = "2025-12-31")
         )
     }
 
