@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -68,6 +70,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -95,8 +98,11 @@ fun DiaryEditorScreen(
     var showFullscreenEditor by remember { mutableStateOf(false) }
     var showMetaSheet by remember { mutableStateOf(false) }
     val density = LocalDensity.current
-    // 键盘弹起时把日期卡、提示行、摘要条和标题都收成一行，把高度让给正文
-    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    // 键盘弹起时把日期卡、提示行、摘要条和标题都收成一行，把高度让给正文。
+    // 注意：WindowInsets.getBottom(density) 返回的是像素，不是 dp
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val imeVisible = imeBottomPx > 0
+    val imeBottom = with(density) { imeBottomPx.toDp() }
     // 键盘弹起后标题只显示一行，点一下才展开成完整输入框。
     // 只要标题框持有焦点就保持展开：否则直接点标题时键盘一弹起，标题框会被条件渲染移除，
     // 焦点丢失又带着键盘收回去，然后标题框再出现，来回闪烁
@@ -182,12 +188,20 @@ fun DiaryEditorScreen(
         val dateInfo = "${DateUtils.formatDisplay(state.date)}  ${DateUtils.getWeekDay(state.date)}"
         val compactInfo = if (hasMeta) "$dateInfo  ·  $metaSummary" else dateInfo
 
-        // 页面本身不滚动：正文区独占剩余高度，键盘弹起时由 imePadding 压缩
+        // 页面本身不滚动：正文区独占剩余高度，键盘弹起时由底部内边距压缩。
+        // 不能用 padding(innerPadding) + imePadding()：imePadding 给的是「屏幕底到键盘顶边」
+        // 的距离，本身已包含导航栏，Scaffold 的 innerPadding 又把导航栏算了一遍，
+        // 两处相加就会在正文框和键盘之间多出一块空白。底部只取两者较大值。
+        val layoutDirection = LocalLayoutDirection.current
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .imePadding()
+                .padding(
+                    start = innerPadding.calculateStartPadding(layoutDirection),
+                    end = innerPadding.calculateEndPadding(layoutDirection),
+                    top = innerPadding.calculateTopPadding(),
+                    bottom = maxOf(innerPadding.calculateBottomPadding(), imeBottom)
+                )
                 // 键盘弹起时上下留白减半，再让出 16dp 给正文
                 .padding(horizontal = 16.dp, vertical = if (imeVisible) 8.dp else 16.dp)
         ) {
