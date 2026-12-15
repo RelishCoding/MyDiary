@@ -94,7 +94,7 @@ View (Compose)  →  ViewModel  →  Repository  →  Room (SQLite)
 
 `.github/workflows/ci.yml` 在 push 到 `master`、对 `master` 提 PR、以及手动触发时自动跑：
 
-1. 安装 JDK 17（temurin，带 Gradle 缓存）与 Android SDK；
+1. 安装 JDK 17（temurin，带 Gradle 缓存）；用 runner 预装的 Android SDK 补装 `platforms;android-35` 与 `build-tools;35.0.0` 并接受许可；
 2. `./gradlew :app:assembleDebug` —— 确保 debug APK 能完整打包；
 3. `./gradlew :app:testDebugUnitTest` —— 跑全部纯 JVM 单测。
 
@@ -102,8 +102,8 @@ View (Compose)  →  ViewModel  →  Repository  →  Room (SQLite)
 
 两点注意：
 
-- 仓库里的 `local.properties` 被 gitignore，CI 靠 `android-actions/setup-android` 提供的 `ANDROID_HOME` 定位 SDK。
-- Gradle Wrapper 的 `distributionUrl` 与 `gradle.properties` 里的 `systemProp.gradle.wrapper.download.url` 都指向腾讯云镜像，海外 runner 拉取可能偏慢；首次构建若卡在下载 Gradle，把镜像换回 `services.gradle.org` 即可。
+- 仓库里的 `local.properties` 被 gitignore，CI 直接用 GitHub 托管 runner 预装的 Android SDK（`ANDROID_HOME`）。这里**不用** `android-actions/setup-android`：它内部会执行 `sdkmanager tools`，而新版 cmdline-tools 已不再提供 `tools` 包，会报 `Failed to find package 'tools'` 并以退出码 1 结束。
+- Gradle Wrapper 的 `distributionUrl` 指向腾讯云镜像（本地加速用），CI 会在 runner 上先把它改回 `services.gradle.org` 再构建——只改工作副本，不影响仓库配置与本地下载速度。
 
 ## 数据存储说明
 
