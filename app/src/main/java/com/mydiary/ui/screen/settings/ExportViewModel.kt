@@ -112,9 +112,16 @@ class ExportViewModel @Inject constructor(
                     ThemeColor.fromValue(settingsDataStore.themeColor.first())
                 )
                 withContext(Dispatchers.IO) {
-                    ExportUtils.exportToUri(context, uri, format, diaries, accentColor) { done, total ->
-                        publishProgress("正在生成文档", done, total)
-                    }
+                    ExportUtils.exportToUri(
+                        context = context,
+                        uri = uri,
+                        format = format,
+                        diaries = diaries,
+                        accentColor = accentColor,
+                        onProgress = { done, total -> publishProgress("正在生成文档", done, total) },
+                        // PDF 写文件阶段没有逐篇进度，单独换一段文案，避免进度条停在 100% 干等
+                        onStage = { stage -> publishProgress(stage, diaries.size, diaries.size, force = true) }
+                    )
                 }
                 _exportResult.value = ExportResult.Success("成功导出 ${diaries.size} 篇日记")
             } catch (e: CancellationException) {

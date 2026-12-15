@@ -235,6 +235,45 @@ class ExportUtilsTest {
         assertEquals(listOf("日常"), drafts.first().tags.map { it.name })
     }
 
+    @Test
+    fun `writeJson 多篇日记用逗号分隔且顺序不变`() {
+        val diaries = listOf(entry(id = 1, title = "甲"), entry(id = 2, title = "乙"), entry(id = 3, title = "丙"))
+        val array = JSONObject(renderJson(diaries)).getJSONArray("diaries")
+        assertEquals(3, array.length())
+        assertEquals(listOf(1L, 2L, 3L), (0 until array.length()).map { array.getJSONObject(it).getLong("id") })
+        assertEquals(listOf("甲", "乙", "丙"), (0 until array.length()).map { array.getJSONObject(it).getString("title") })
+    }
+
+    @Test
+    fun `writeJson 没有日记时输出空数组`() {
+        val root = JSONObject(renderJson(emptyList()))
+        assertEquals(0, root.getJSONArray("diaries").length())
+    }
+
+    @Test
+    fun `writeJson 正文里的换行与引号转义后能读回原值`() {
+        val content = "第一行\n第二行 \"引号\" 与 \\反斜杠"
+        val root = JSONObject(renderJson(listOf(entry(content = content))))
+        assertEquals(content, root.getJSONArray("diaries").getJSONObject(0).getString("content"))
+    }
+
+    @Test
+    fun `writeJson 逐篇落笔而不是循环结束后一次性写出`() {
+        val writer = StringWriter()
+        val lengths = mutableListOf<Int>()
+        runBlocking {
+            ExportUtils.writeJson(writer, listOf(entry(id = 1), entry(id = 2), entry(id = 3))) { _, _ ->
+                lengths.add(writer.toString().length)
+            }
+        }
+        // 每处理完一篇，writer 里就已经有那一篇的内容；长度严格递增说明不是最后才一次性写出
+        assertEquals(3, lengths.size)
+        assertTrue(lengths[0] > 0)
+        assertTrue(lengths[0] < lengths[1])
+        assertTrue(lengths[1] < lengths[2])
+        assertTrue(writer.toString().contains("\"id\": 1"))
+    }
+
     // ── 取消 ───────────────────────────────────────────────
 
     @Test

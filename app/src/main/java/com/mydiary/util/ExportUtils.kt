@@ -56,8 +56,9 @@ object ExportUtils {
      * 把日记按 [format] 写入 [uri]，每处理完一篇回调一次进度。
      *
      * 必须在 IO 上下文调用（调用方用 `withContext(Dispatchers.IO)` 包住）。
-     * TXT / Word / Markdown 逐篇流式写出，不在内存里拼出整份字符串；
-     * JSON 为了保证转义正确仍整体生成后一次写出；PDF 受 `PdfDocument` 限制只能整份写出。
+     * TXT / Word / Markdown / JSON 逐篇流式写出，不在内存里拼出整份字符串；
+     * PDF 的页面内容要由 `PdfDocument` 持有到最后的 `writeTo`（它只提供这一个出口），
+     * 所以绘制阶段只能做到不额外堆积对象，写文件阶段用 [onStage] 单独提示。
      * 循环内会检查协程是否已取消，取消时抛出 [kotlinx.coroutines.CancellationException]。
      */
     suspend fun exportToUri(
@@ -66,10 +67,11 @@ object ExportUtils {
         format: ExportFormat,
         diaries: List<DiaryWithTags>,
         accentColor: String = DEFAULT_ACCENT_HEX,
-        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+        onStage: (stage: String) -> Unit = {}
     ) {
         when (format) {
-            ExportFormat.PDF -> writePdf(context, uri, diaries, onProgress)
+            ExportFormat.PDF -> writePdf(context, uri, diaries, onProgress, onStage)
             ExportFormat.JSON -> writeTextToUri(context, uri) { writeJson(it, diaries, onProgress) }
             ExportFormat.TXT -> writeTextToUri(context, uri) { writeTxt(it, diaries, onProgress) }
             ExportFormat.WORD -> writeTextToUri(context, uri) { writeWord(it, diaries, accentColor, onProgress) }
@@ -201,7 +203,8 @@ object ExportUtils {
         context: Context,
         uri: Uri,
         diaries: List<DiaryWithTags>,
-        onProgress: (Int, Int) -> Unit
+        onProgress: (Int, Int) -> Unit,
+        onStage: (String) -> Unit
     ) {
         val document = PdfDocument()
         try {
@@ -233,6 +236,11 @@ object ExportUtils {
             val metaPaint = TextPaint().apply {
                 textSize = 10f
                 isAntiAlias = true
+            }
+            // 分隔线单独一支画笔：原来每画一条线都顺手改 bodyPaint 的 strokeWidth，文字绘制不受影响但状态不干净
+            val dividerPaint = TextPaint().apply {
+                isAntiAlias = true
+                strokeWidth = 0.5f
             }
 
             var pageNumber = 1
@@ -285,10 +293,15 @@ object ExportUtils {
                         canvas.drawText(meta, margin, y + 10, metaPaint)
                         y += 16f
                     }
-                    // 正文（支持换行）
+                    // 正文（支持换行）。逐行切分而不是 split：长正文下 split 会一次建出整份 List<String>，
+                    // 这里只需要当前这一行，切出来用完即弃。
                     if (d.content.isNotBlank()) {
-                        val lines = d.content.split("\n")
-                        for (line in lines) {
+                        val content = d.content
+                        var lineStart = 0
+                        while (lineStart <= content.length) {
+                            val newline = content.indexOf('\n', lineStart)
+                            val lineEnd = if (newline < 0) content.length else newline
+                            val line = content.substring(lineStart, lineEnd)
                             if (line.isBlank()) {
                                 ensureSpace(16f)
                                 y += 14f
@@ -305,11 +318,13 @@ object ExportUtils {
                                 canvas.restore()
                                 y += lineHeight + 4f
                             }
+                            if (newline < 0) break
+                            lineStart = newline + 1
                         }
                     }
                     // 分隔线 + 空行
                     ensureSpace(28f)
-                    canvas.drawLine(margin, y + 8, pageWidth - margin, y + 8, bodyPaint.apply { strokeWidth = 0.5f })
+                    canvas.drawLine(margin, y + 8, pageWidth - margin, y + 8, dividerPaint)
                     y += 64f
 
                     done++
@@ -319,6 +334,10 @@ object ExportUtils {
             }
 
             document.finishPage(page)
+
+            // 页面内容此时还全部由 PdfDocument 持有，大文档写出要等一会儿，单独提示一下
+            onStage("正在写入文件")
+            currentCoroutineContext().ensureActive()
 
             val stream = context.contentResolver.openOutputStream(uri)
                 ?: throw IllegalStateException("无法写入所选文件，请重新选择保存位置")
@@ -338,49 +357,81 @@ object ExportUtils {
      * 外层结构为 { schemaVersion, appVersion, exportedAt, diaries }，导入端据此判断格式版本。
      * diaries 里每篇日记的字段与旧版纯数组格式完全一致，所以旧备份仍可被解析。
      *
-     * 仍然整体生成后一次写出：手写外层拼接容易在转义上出错，而备份是恢复路径，不值得为省内存冒这个险。
+     * 流式写出：外层骨架手写（字段值是数字或经 [JSONObject.quote] 转义的字符串，没有转义风险），
+     * diaries 数组里的每篇日记各自用 [JSONObject] 生成后立即写出，写完即被回收，
+     * 不再把整份数组和整份 JSON 字符串同时留在内存里。
+     * 每篇的 `toString(2)` 文本整体再加一层缩进，对齐原来 `root.toString(2)` 的排版；
+     * org.json 会把字符串里的换行转义成 `\n`，所以按行加缩进不会碰到字符串内容。
      */
     internal suspend fun writeJson(
         writer: Writer,
         diaries: List<DiaryWithTags>,
         onProgress: (Int, Int) -> Unit
     ) {
-        val jsonArray = JSONArray()
+        writer.write("{\n")
+        writer.write("  \"schemaVersion\": ${Constants.BACKUP_SCHEMA_VERSION},\n")
+        writer.write("  \"appVersion\": ${JSONObject.quote(BuildConfig.VERSION_NAME)},\n")
+        writer.write("  \"exportedAt\": ${System.currentTimeMillis()},\n")
+        writer.write("  \"diaries\": [")
+
+        if (diaries.isEmpty()) {
+            writer.write("]\n}")
+            return
+        }
+        writer.write("\n")
+
         var done = 0
         for (diaryWithTags in diaries) {
-            val obj = JSONObject().apply {
-                put("id", diaryWithTags.diary.id)
-                put("title", diaryWithTags.diary.title)
-                put("content", diaryWithTags.diary.content)
-                put("date", diaryWithTags.diary.date)
-                put("mood", diaryWithTags.diary.mood)
-                put("weather", diaryWithTags.diary.weather)
-                put("createdAt", diaryWithTags.diary.createdAt)
-                put("updatedAt", diaryWithTags.diary.updatedAt)
-                val tagsArray = JSONArray()
-                diaryWithTags.tags.forEach { tag ->
-                    val tagObj = JSONObject().apply {
-                        put("name", tag.name)
-                        put("color", tag.color)
-                    }
-                    tagsArray.put(tagObj)
-                }
-                put("tags", tagsArray)
-            }
-            jsonArray.put(obj)
+            writeIndented(writer, buildDiaryJson(diaryWithTags).toString(2), "    ")
 
             done++
             currentCoroutineContext().ensureActive()
             onProgress(done, diaries.size)
+            writer.write(if (done == diaries.size) "\n" else ",\n")
         }
 
-        val root = JSONObject().apply {
-            put("schemaVersion", Constants.BACKUP_SCHEMA_VERSION)
-            put("appVersion", BuildConfig.VERSION_NAME)
-            put("exportedAt", System.currentTimeMillis())
-            put("diaries", jsonArray)
+        writer.write("  ]\n}")
+    }
+
+    /** 单篇日记的 JSON 对象，字段顺序与旧版备份保持一致 */
+    private fun buildDiaryJson(diaryWithTags: DiaryWithTags): JSONObject {
+        val d = diaryWithTags.diary
+        return JSONObject().apply {
+            put("id", d.id)
+            put("title", d.title)
+            put("content", d.content)
+            put("date", d.date)
+            put("mood", d.mood)
+            put("weather", d.weather)
+            put("createdAt", d.createdAt)
+            put("updatedAt", d.updatedAt)
+            val tagsArray = JSONArray()
+            diaryWithTags.tags.forEach { tag ->
+                tagsArray.put(
+                    JSONObject().apply {
+                        put("name", tag.name)
+                        put("color", tag.color)
+                    }
+                )
+            }
+            put("tags", tagsArray)
         }
-        writer.write(root.toString(2))
+    }
+
+    /** 把 [text] 的每一行前面加上 [indent] 写出去，不借助 split 建整份行列表 */
+    private fun writeIndented(writer: Writer, text: String, indent: String) {
+        var start = 0
+        while (true) {
+            val newline = text.indexOf('\n', start)
+            writer.write(indent)
+            if (newline < 0) {
+                writer.write(text, start, text.length - start)
+                return
+            }
+            writer.write(text, start, newline - start)
+            writer.write("\n")
+            start = newline + 1
+        }
     }
 
     // ── Markdown ─────────────────────────────────────────────
